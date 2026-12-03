@@ -1,0 +1,14 @@
+{
+  "name": "@nando/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@nando/contracts": "0.1.0"
+  }
+}

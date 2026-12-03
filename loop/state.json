@@ -1,0 +1,58 @@
+{
+  "project": "nando-image-studio",
+  "currentPhase": 1,
+  "autoAdvancePhases": false,
+  "maxRetriesPerTask": 2,
+  "activeTaskId": "P1.T1",
+  "tasks": {
+    "P0.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "git branch --show-current",
+      "lastExitCode": 0,
+      "notes": "Git main/dev inicializado, .gitignore e npm workspaces configurados"
+    },
+    "P0.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run build",
+      "lastExitCode": 0,
+      "notes": "tsconfig.base.json strict e 5 workspaces estruturados"
+    },
+    "P0.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run test -w @nando/contracts",
+      "lastExitCode": 0,
+      "notes": "Contratos congelados e validadores unitários implementados"
+    },
+    "P0.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Estado do loop inicializado e npm run verify verde em todos os 5 workspaces"
+    },
+    "P1.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P1.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P1.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P1.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P4.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P4.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P4.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P4.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P5.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P5.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P5.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" }
+  }
+}
