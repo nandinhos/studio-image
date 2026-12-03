@@ -1,5 +1,14 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { StudioError, isStudioError } from '@nando/contracts';
+import {
+  StudioError,
+  isStudioError,
+  type IDeterministicProcessor,
+  type IImageProviderAdapter,
+} from '@nando/contracts';
+import type { WorkspaceArtifactStore } from '@nando/core';
+import { JobQueueManager, SseEventBus } from './jobs/index.js';
+import { registerApiRoutes } from './routes/api-routes.js';
+import { registerStaticUiRoutes } from './routes/static-ui.js';
 import {
   assertValidSessionToken,
   extractRequestToken,
@@ -14,6 +23,14 @@ export interface CreateStudioServerOptions {
   readonly port?: number;
   readonly sessionToken?: string;
   readonly logger?: boolean;
+  readonly store?: WorkspaceArtifactStore;
+  readonly processor?: IDeterministicProcessor;
+  readonly provider?: IImageProviderAdapter;
+  readonly eventBus?: SseEventBus;
+  readonly concurrency?: number;
+  readonly allowedImportRootDir?: string;
+  readonly allowedExportRootDir?: string;
+  readonly webDistDir?: string;
 }
 
 export interface StudioServerHandle {
@@ -21,6 +38,8 @@ export interface StudioServerHandle {
   readonly token: string;
   readonly port: number;
   readonly baseUrl: string;
+  readonly eventBus: SseEventBus;
+  readonly jobQueue: JobQueueManager | null;
   close(): Promise<void>;
 }
 
@@ -32,6 +51,9 @@ export async function createStudioServer(
 ): Promise<StudioServerHandle> {
   const token = options.sessionToken ?? generateSessionToken();
   assertValidSessionToken(token);
+
+  const eventBus = options.eventBus ?? new SseEventBus();
+  let jobQueue: JobQueueManager | null = null;
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -110,6 +132,30 @@ export async function createStudioServer(
     };
   });
 
+  if (options.store !== undefined && options.processor !== undefined && options.provider !== undefined) {
+    jobQueue = new JobQueueManager({
+      store: options.store,
+      processor: options.processor,
+      provider: options.provider,
+      eventBus,
+      concurrency: options.concurrency,
+    });
+
+    registerApiRoutes(app, {
+      store: options.store,
+      processor: options.processor,
+      provider: options.provider,
+      jobQueue,
+      eventBus,
+      allowedImportRootDir: options.allowedImportRootDir,
+      allowedExportRootDir: options.allowedExportRootDir,
+    });
+  }
+
+  if (options.webDistDir !== undefined) {
+    registerStaticUiRoutes(app, options.webDistDir);
+  }
+
   await app.listen({ host: '127.0.0.1', port: options.port ?? 0 });
   const address = app.server.address();
   const boundPort = typeof address === 'object' && address !== null ? address.port : 0;
@@ -123,7 +169,12 @@ export async function createStudioServer(
     token,
     port: boundPort,
     baseUrl: `http://127.0.0.1:${boundPort}`,
+    eventBus,
+    jobQueue,
     close: async () => {
+      if (jobQueue !== null) {
+        await jobQueue.shutdown();
+      }
       await app.close();
     },
   };
