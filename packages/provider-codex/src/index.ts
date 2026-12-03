@@ -10,6 +10,10 @@ export {
   type CodexAppServerAdapterOptions,
 } from './app-server-adapter.js';
 export {
+  CodexExecAdapter,
+  type CodexExecAdapterOptions,
+} from './exec-adapter.js';
+export {
   mapAccountStatus,
   mapModelsList,
   mapRateLimitsSnapshot,
