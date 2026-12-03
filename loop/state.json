@@ -1,9 +1,9 @@
 {
   "project": "nando-image-studio",
-  "currentPhase": 4,
+  "currentPhase": 5,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P4.T4",
+  "activeTaskId": "P5.T1",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -164,7 +164,13 @@
       "lastExitCode": 0,
       "notes": "Integracao SSE em tempo real (progresso Codex, rateLimits, galeria instantanea) conectada em App.tsx"
     },
-    "P4.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P4.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Smoke test E2E MVP (Vite bundle + Fastify loopback + WebHttpTransport + Sharp) aprovado; Gate da Phase 4 (MVP Ready) concluido"
+    },
     "P5.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P5.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P5.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" }
