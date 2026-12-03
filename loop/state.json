@@ -4,6 +4,18 @@
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
   "activeTaskId": "P1.T1",
+  "handoff": {
+    "file": "loop/HANDOFF.md",
+    "updatedAt": "2026-12-03T17:12:00-03:00",
+    "remote": "https://github.com/nandinhos/studio-image.git",
+    "branch": "dev",
+    "modelStrategy": {
+      "phases1To3Core": "Gemini 4 Neon (Medium/High)",
+      "phase3RoutesAndPhase4Web": "Gemini 4 Hydrogen (Medium/High)",
+      "finalAudit": "Gemini 4 Neon (High)",
+      "orchestration": "direct-session-ponytail (no swarm, no gemini-orchestrator)"
+    }
+  },
   "tasks": {
     "P0.T1": {
       "status": "done",
