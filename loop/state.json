@@ -1,9 +1,9 @@
 {
   "project": "nando-image-studio",
-  "currentPhase": 2,
+  "currentPhase": 3,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P2.T5",
+  "activeTaskId": "P3.T1",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -101,7 +101,13 @@
       "lastExitCode": 0,
       "notes": "Cancelamento turn/interrupt, guarda anti-fallback scripts/image_gen.py e CodexExecAdapter implementados"
     },
-    "P2.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T5": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "RUN_LIVE_CODEX=1 node --test packages/provider-codex/dist/test/live-codex.integration.test.js",
+      "lastExitCode": 0,
+      "notes": "Suite mockada 100% PASS e teste live opt-in de capabilities/account/models/interrupt PASS sem OPENAI_API_KEY; Gate da Phase 2 aprovado"
+    },
     "P3.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P3.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P3.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
