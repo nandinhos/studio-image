@@ -1,3 +1,17 @@
 export type { StudioSseEvent } from '@nando/contracts';
 
+export {
+  createStudioServer,
+  type CreateStudioServerOptions,
+  type StudioServerHandle,
+} from './server.js';
+export {
+  assertValidSessionToken,
+  generateSessionToken,
+  isLoopbackHost,
+  isLoopbackOrigin,
+  mapStudioErrorToStatusCode,
+  timingSafeTokenEqual,
+} from './security/http-guards.js';
+
 export const SERVER_MODULE_VERSION = '0.1.0';
