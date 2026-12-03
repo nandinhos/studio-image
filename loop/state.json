@@ -1,9 +1,9 @@
 {
   "project": "nando-image-studio",
-  "currentPhase": 3,
+  "currentPhase": 4,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P3.T5",
+  "activeTaskId": "P4.T1",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -136,7 +136,13 @@
       "lastExitCode": 0,
       "notes": "CLI launcher nando-studio implementado com parseCliArgs e abertura local segura sem shell: true"
     },
-    "P3.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T5": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Testes E2E HTTP/Sharp/SSE/Jobs e testes negativos 401/403/400 aprovados; Gate da Phase 3 concluido"
+    },
     "P4.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P4.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P4.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
