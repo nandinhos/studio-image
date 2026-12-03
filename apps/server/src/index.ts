@@ -13,5 +13,6 @@ export {
   mapStudioErrorToStatusCode,
   timingSafeTokenEqual,
 } from './security/http-guards.js';
+export * from './jobs/index.js';
 
 export const SERVER_MODULE_VERSION = '0.1.0';
