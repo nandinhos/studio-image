@@ -3,7 +3,7 @@
   "currentPhase": 1,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P1.T3",
+  "activeTaskId": "P1.T4",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -59,7 +59,13 @@
       "lastExitCode": 0,
       "notes": "SharpPipeline implementado com trava de overwrite, escapeXml e verificacao SHA-256"
     },
-    "P1.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P1.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "SqliteDatabase WAL e WorkspaceArtifactStore implementados com linhagem parentAssetId"
+    },
     "P1.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
