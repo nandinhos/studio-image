@@ -17,6 +17,7 @@
     "test": "node --test dist/test/*.test.js"
   },
   "dependencies": {
-    "@nando/contracts": "0.1.0"
+    "@nando/contracts": "0.1.0",
+    "@nando/core": "0.1.0"
   }
 }

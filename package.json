@@ -12,7 +12,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @nando/contracts && npm run build -w @nando/core -w @nando/provider-codex && npm run build -w @nando/server -w @nando/web",
+    "build": "npm run build -w @nando/contracts && npm run build -w @nando/core && npm run build -w @nando/provider-codex && npm run build -w @nando/server -w @nando/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "verify": "npm run build && npm run typecheck && npm run test"

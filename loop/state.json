@@ -3,7 +3,7 @@
   "currentPhase": 2,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P2.T1",
+  "activeTaskId": "P2.T2",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -73,7 +73,13 @@
       "lastExitCode": 0,
       "notes": "Casos de uso ImportAsset, ApplyAdjustments, ListHistory e ExportAsset implementados com testes de integracao; Gate da Phase 1 aprovado"
     },
-    "P2.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "CodexAppServerClient JSON-RPC 2.0 sobre stdio com shell: false, buildSanitizedEnv e shutdown limpo"
+    },
     "P2.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
