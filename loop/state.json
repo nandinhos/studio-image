@@ -1,9 +1,9 @@
 {
   "project": "nando-image-studio",
-  "currentPhase": 1,
+  "currentPhase": 2,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P1.T4",
+  "activeTaskId": "P2.T1",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -66,7 +66,13 @@
       "lastExitCode": 0,
       "notes": "SqliteDatabase WAL e WorkspaceArtifactStore implementados com linhagem parentAssetId"
     },
-    "P1.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P1.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Casos de uso ImportAsset, ApplyAdjustments, ListHistory e ExportAsset implementados com testes de integracao; Gate da Phase 1 aprovado"
+    },
     "P2.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
