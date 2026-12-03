@@ -1,6 +1,7 @@
 # Dependências e builds
 node_modules/
 dist/
+dist-test/
 build/
 .vite/
 target/
