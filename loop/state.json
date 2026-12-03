@@ -3,7 +3,7 @@
   "currentPhase": 2,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P2.T3",
+  "activeTaskId": "P2.T4",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -87,7 +87,13 @@
       "lastExitCode": 0,
       "notes": "CodexAppServerAdapter com getCapabilities, getAccountStatus sem PII e listModels implementados"
     },
-    "P2.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P2.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "generate() e edit() implementados via thread/start + turn/start com sandbox isolado e validacao MIME/SHA-256"
+    },
     "P2.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P2.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P3.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
