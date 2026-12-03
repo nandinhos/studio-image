@@ -1,0 +1,16 @@
+{
+  "test": "W08-Tauri-v2-Sidecar",
+  "status": "PASS",
+  "compileDurationSec": 2.35,
+  "executionWallClockSec": 0.35,
+  "tauriRssKB": 189132,
+  "sidecarReady": {
+    "pid": 2667270,
+    "port": 36881,
+    "sharpVersion": "0.34.5",
+    "vipsVersion": "8.17.3"
+  },
+  "ipcRoundtrip": "PASS",
+  "cleanShutdown": true,
+  "capabilitiesMode": "least-privilege (core:default + shell:allow-spawn scoped to binaries/studio-sidecar)"
+}

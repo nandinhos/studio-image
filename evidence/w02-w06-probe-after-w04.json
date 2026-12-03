@@ -1,0 +1,197 @@
+{
+  "startupMs": 147,
+  "initialize": {
+    "userAgent": "nando-studio-probe/0.170.0 (Ubuntu 24.4.0; x86_64) WindowsTerminal (nando-studio-probe; 0.1.0)",
+    "codexHome": "/home/gacpac/.codex",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "account": {
+    "account": {
+      "type": "chatgpt",
+      "email": "<REDACTED>",
+      "planType": "plus",
+      "workspaceName": null
+    },
+    "userId": "<REDACTED>",
+    "requiresOpenaiAuth": true,
+    "workspaceRouting": {
+      "chatgptAccountId": "<REDACTED>",
+      "backendOrigin": "https://chatgpt.com",
+      "accountRoutingOverride": "NO_CONSTRAINT"
+    }
+  },
+  "capabilities": {
+    "imageGeneration": true,
+    "webSearch": true
+  },
+  "models": [
+    {
+      "id": "gpt-6.2-sol",
+      "model": "gpt-6.2-sol",
+      "displayName": "GPT-6.2-Sol",
+      "isDefault": true,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "model": "gpt-6.2-astra",
+      "displayName": "GPT-6.2-Astra",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "model": "gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "model": "gpt-6.1-sol",
+      "displayName": "GPT-6.1-Sol",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6-astra",
+      "model": "gpt-6-astra",
+      "displayName": "GPT-6-Astra",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6-sol",
+      "model": "gpt-6-sol",
+      "displayName": "GPT-6-Sol",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-6-luna",
+      "model": "gpt-6-luna",
+      "displayName": "GPT-6-Luna",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "model": "gpt-5.6-luna",
+      "displayName": "GPT-5.6-Luna",
+      "isDefault": false,
+      "inputModalities": [
+        "text",
+        "image"
+      ],
+      "supportsPersonality": false
+    }
+  ],
+  "rateLimits": {
+    "ordinaryUsageAllowed": true,
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": null,
+      "normalModelSlug": null,
+      "primary": {
+        "usedPercent": 2,
+        "windowDurationMins": 300,
+        "resetsAt": 1796337356
+      },
+      "secondary": {
+        "usedPercent": 3,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796902959
+      },
+      "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+      },
+      "individualLimit": null,
+      "spendControlReached": false,
+      "planType": "plus",
+      "rateLimitReachedType": null
+    },
+    "rateLimitsByLimitId": {
+      "codex": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+          "usedPercent": 2,
+          "windowDurationMins": 300,
+          "resetsAt": 1796337356
+        },
+        "secondary": {
+          "usedPercent": 3,
+          "windowDurationMins": 10080,
+          "resetsAt": 1796902959
+        },
+        "credits": {
+          "hasCredits": false,
+          "unlimited": false,
+          "balance": "0"
+        },
+        "individualLimit": null,
+        "spendControlReached": false,
+        "planType": "plus",
+        "rateLimitReachedType": null
+      }
+    },
+    "rateLimitResetCredits": {
+      "availableCount": 2,
+      "credits": [
+        {
+          "id": "RateLimitResetCredit_ea8cc9307fe88191b3b4c01e46f45ee1",
+          "resetType": "codexRateLimits",
+          "status": "available",
+          "grantedAt": 1794517871,
+          "expiresAt": 1797109871,
+          "title": "Full reset (Weekly + 5 hr)",
+          "description": "Thanks for using Codex! You've been granted one free rate limit reset."
+        },
+        {
+          "id": "RateLimitResetCredit_cadaf7c739c881918eaec65959a89bbb",
+          "resetType": "codexRateLimits",
+          "status": "available",
+          "grantedAt": 1795675778,
+          "expiresAt": 1798267778,
+          "title": "Full reset (Weekly + 5 hr)",
+          "description": "Thanks for using Codex! You've been granted one free rate limit reset."
+        }
+      ]
+    },
+    "accountId": "<REDACTED>",
+    "rateLimitUpsell": null
+  },
+  "stderr": null
+}

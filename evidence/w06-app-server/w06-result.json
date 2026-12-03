@@ -1,0 +1,46 @@
+{
+  "test": "W06-Codex-App-Server",
+  "status": "PASS",
+  "startupMs": 124.77,
+  "capabilities": {
+    "imageGeneration": true,
+    "webSearch": true
+  },
+  "threadId": "01a23cfe-dcff-78b3-aa22-4f71d2b563bb",
+  "imageGenerationTurn": {
+    "turnId": "01a23cfe-dec0-7392-aa95-c54fd440b69b",
+    "durationMs": 26895.8,
+    "turnStatus": "completed",
+    "imageGenItems": [
+      {
+        "id": "exec-a4de44bb-afb5-42a3-b211-30033cd6b7dd",
+        "status": "completed",
+        "savedPath": "/home/gacpac/.codex/generated_images/01a23cfe-dcff-78b3-aa22-4f71d2b563bb/exec-a4de44bb-afb5-42a3-b211-30033cd6b7dd.png",
+        "generationId": "712ec1f6-c1d4-444d-966b-36da0c6e2ab2",
+        "revisedPrompt": "Use case: logo-brand\nAsset type: minimal icon\nPrimary request: Create a single solid green equilateral triangle icon centered on a pure white background.\nStyle/medium: crisp, flat geometric graphic with clean anti-aliased edges\nComposition/framing: triangle centered both horizontally and vertically with generous, even white margins; point facing upward\nColor palette: vivid medium green triangle (#22A447 or visually equivalent), pure white background\nConstraints: one triangle only; no outline; no border; no shadow; no gradient; no texture; no text; no watermark; no additional elements",
+        "hasInlineResult": true,
+        "fileId": null,
+        "failure": null
+      }
+    ],
+    "notificationMethodsObserved": [
+      "remoteControl/status/changed",
+      "mcpServer/startupStatus/updated",
+      "thread/started",
+      "thread/status/changed",
+      "turn/started",
+      "account/updated",
+      "item/started",
+      "item/completed",
+      "item/agentMessage/delta",
+      "turn/moderationMetadata",
+      "thread/tokenUsage/updated",
+      "account/rateLimits/updated",
+      "turn/completed"
+    ]
+  },
+  "interruptTurn": {
+    "turnId": "01a23cff-47cd-7102-8877-ad6fc0d3f803",
+    "turnStatus": "interrupted"
+  }
+}

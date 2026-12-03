@@ -1,0 +1,30 @@
+{
+  "test": "W05-Codex-SDK",
+  "sdkVersion": "0.173.0",
+  "status": "PASS",
+  "threadId": "01a23cfe-beb7-7db2-9e43-ed8c80000394",
+  "multimodalTurn": {
+    "durationMs": 5970.57,
+    "observedEvents": [
+      "thread.started",
+      "turn.started",
+      "item.completed",
+      "turn.completed"
+    ],
+    "parsedOutput": {
+      "dominantColor": "red",
+      "shape": "circle"
+    },
+    "usage": {
+      "input_tokens": 17030,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 21,
+      "reasoning_output_tokens": 0
+    }
+  },
+  "cancellation": {
+    "abortedCorrectly": true,
+    "durationMs": 274.08
+  }
+}

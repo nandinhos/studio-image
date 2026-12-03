@@ -1,0 +1,17 @@
+{
+  "name": "nando-image-studio-poc-node-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Disposable PoC for W05 (Codex SDK), W06 (App Server), W07 (Node Local Adapter) and W09 (Sharp Deterministic Processing)",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test:w07": "node src/test-w07.mjs",
+    "test:w09": "node src/test-w09.mjs"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "^0.173.0",
+    "fastify": "^5.3.2",
+    "sharp": "^0.34.1"
+  }
+}

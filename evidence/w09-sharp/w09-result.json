@@ -1,0 +1,26 @@
+{
+  "test": "W09-Deterministic-Sharp",
+  "status": "PASS",
+  "totalMs": 47.88,
+  "rssMB": 82.12,
+  "heapUsedMB": 7.03,
+  "guardTriggered": true,
+  "result": {
+    "durationMs": 47.15,
+    "originalPreserved": true,
+    "input": {
+      "path": "/home/gacpac/projects/studio-image/evidence/codex-runs/w04/input-synthetic.png",
+      "sha256": "23be4bbd5bbc1cbe77209d60b033c23a2561970c09aba67bb3d4dceb70f1373d",
+      "bytes": 3800
+    },
+    "output": {
+      "path": "/home/gacpac/projects/studio-image/evidence/w09-sharp/processed-output.png",
+      "width": 384,
+      "height": 384,
+      "channels": 4,
+      "format": "png",
+      "sha256": "d1cd8e1399f1c9c1d752c0d29cc6ae84dae81887f6f27d92752aff1f8066b6d4",
+      "bytes": 7478
+    }
+  }
+}

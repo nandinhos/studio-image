@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+
+const selfDir = path.dirname(new URL(import.meta.url).pathname);
+const candidates = [
+  process.env.STUDIO_NODE_POC_DIR,
+  path.resolve(selfDir, '../../../../node-local'),
+  path.resolve(selfDir, '../../../node-local'),
+].filter(Boolean);
+
+const sidecarRoot = candidates.find((p) => fs.existsSync(path.join(p, 'package.json')));
+if (!sidecarRoot) {
+  console.error('Could not locate node-local directory from', selfDir);
+  process.exit(2);
+}
+
+const require = createRequire(path.join(sidecarRoot, 'package.json'));
+const sharp = require('sharp');
+const { createLocalServer } = await import(path.join(sidecarRoot, 'src/server.mjs'));
+
+const workspaceDir = process.env.STUDIO_WORKSPACE_DIR || path.resolve(sidecarRoot, '../../evidence/w08-tauri-sidecar/workspace');
+fs.mkdirSync(workspaceDir, { recursive: true });
+
+const srv = await createLocalServer({ workspaceDir });
+console.log(JSON.stringify({
+  event: 'sidecar.ready',
+  pid: process.pid,
+  port: srv.port,
+  sharpVersion: sharp.versions.sharp,
+  vipsVersion: sharp.versions.vips,
+}));
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', async (line) => {
+  if (line.trim() === 'SHUTDOWN') {
+    await srv.close();
+    process.exit(0);
+  }
+});
+
+const shutdown = async () => {
+  await srv.close();
+  process.exit(0);
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

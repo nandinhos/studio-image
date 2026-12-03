@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Minimal least-privilege capabilities for W08 sidecar PoC","local":true,"windows":["main"],"permissions":["core:default",{"identifier":"shell:allow-spawn","allow":[{"name":"binaries/studio-sidecar","sidecar":true}]}]}}

@@ -1,0 +1,44 @@
+{
+  "test": "W07-Node-Local-Adapter",
+  "overallStatus": "PASS",
+  "rssMB": 115.07,
+  "results": {
+    "envSanitization": "PASS",
+    "directoryIsolation": "PASS",
+    "mimeAndHashValidation": {
+      "status": "PASS",
+      "validArt": {
+        "path": "/home/gacpac/projects/studio-image/evidence/w07-node-adapter/workspace/sample.png",
+        "mime": "image/png",
+        "bytes": 1449755,
+        "sha256": "b9403616f0e40d49cc682e65073e813070e3b0d482d86e5f57050d6bd5e7ad12"
+      }
+    },
+    "subprocessAndJsonl": {
+      "status": "PASS",
+      "durationMs": 5218.4,
+      "eventCount": 4,
+      "exitCode": 0
+    },
+    "cancellation": {
+      "status": "PASS",
+      "durationMs": 307.63,
+      "exitCode": null,
+      "exitSignal": "SIGTERM"
+    },
+    "timeout": {
+      "status": "PASS",
+      "durationMs": 327.04,
+      "exitSignal": "SIGTERM"
+    },
+    "httpLoopbackSecurity": {
+      "status": "PASS",
+      "port": 39671,
+      "rejectedNoAuth": 401,
+      "rejectedBadAuth": 401,
+      "rejectedExternalOrigin": 403,
+      "rejectedTraversal": 400,
+      "processedHttpBytes": 36827
+    }
+  }
+}
