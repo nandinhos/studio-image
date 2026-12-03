@@ -6,6 +6,15 @@ export {
   type CodexAppServerHandshake,
 } from './app-server-client.js';
 export {
+  CodexAppServerAdapter,
+  type CodexAppServerAdapterOptions,
+} from './app-server-adapter.js';
+export {
+  mapAccountStatus,
+  mapModelsList,
+  mapRateLimitsSnapshot,
+} from './mappers.js';
+export {
   isRecord,
   readBoolean,
   readNumber,
