@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
+  "bin": {
+    "nando-studio": "./dist/cli.js"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",

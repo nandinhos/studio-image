@@ -3,7 +3,7 @@
   "currentPhase": 3,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P3.T4",
+  "activeTaskId": "P3.T5",
   "handoff": {
     "file": "loop/HANDOFF.md",
     "updatedAt": "2026-12-03T17:12:00-03:00",
@@ -129,7 +129,13 @@
       "lastExitCode": 0,
       "notes": "Rotas REST (/api/projects, /api/assets/*, /api/jobs/*, /api/account/status), SSE /api/events e static UI integrados"
     },
-    "P3.T4": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
+    "P3.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "CLI launcher nando-studio implementado com parseCliArgs e abertura local segura sem shell: true"
+    },
     "P3.T5": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P4.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
     "P4.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
