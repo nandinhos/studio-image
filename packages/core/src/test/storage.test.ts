@@ -30,11 +30,11 @@ describe('@nando/core storage: SqliteDatabase & WorkspaceArtifactStore', () => {
 
     const db1 = new SqliteDatabase(dbPath);
     assert.equal(db1.getJournalMode(), 'wal');
-    assert.equal(db1.getSchemaVersion(), 1);
+    assert.equal(db1.getSchemaVersion(), 2);
     db1.close();
 
     const db2 = new SqliteDatabase(dbPath);
-    assert.equal(db2.getSchemaVersion(), 1);
+    assert.equal(db2.getSchemaVersion(), 2);
     db2.close();
   });
 
@@ -187,6 +187,63 @@ describe('@nando/core storage: SqliteDatabase & WorkspaceArtifactStore', () => {
           }),
         (err: unknown) => isStudioError(err) && err.code === 'VALIDATION_ERROR',
       );
+    } finally {
+      store.close();
+    }
+  });
+
+  it('persists custom presets, non-sensitive app_settings, and durable jobs', async () => {
+    const dir = createTempDir();
+    const store = new WorkspaceArtifactStore(dir);
+
+    try {
+      const project = await store.createProject('Presets e Jobs');
+
+      const preset = await store.saveCustomPreset({
+        name: 'Meu Estilo Retro',
+        commands: ['/proedit', '/goldenhour', '/photoreal'],
+        photographic: { intensity: 35 },
+      });
+      assert.ok(preset.id.startsWith('custom-'));
+      assert.equal((await store.listCustomPresets()).length, 1);
+
+      await assert.rejects(
+        () => store.saveCustomPreset({ name: 'Conflito', commands: ['/anime', '/cartoon3d'] }),
+        (err: unknown) => isStudioError(err) && err.code === 'VALIDATION_ERROR',
+      );
+
+      assert.equal(await store.deleteCustomPreset(preset.id), true);
+      assert.equal((await store.listCustomPresets()).length, 0);
+
+      await store.setSetting('activeProviderId', 'codex-app-server');
+      assert.equal(await store.getSetting<string>('activeProviderId'), 'codex-app-server');
+
+      await assert.rejects(
+        () => store.setSetting('geminiApiKey', 'forbidden-secret'),
+        (err: unknown) => isStudioError(err) && err.code === 'VALIDATION_ERROR',
+      );
+
+      const now = new Date().toISOString();
+      await store.saveJob(
+        {
+          id: 'job-boot-1',
+          projectId: project.id,
+          kind: 'generate',
+          status: 'running',
+          prompt: 'test',
+          sourceAssetId: null,
+          resultAssetId: null,
+          errorCode: null,
+          errorMessage: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        'codex-app-server',
+      );
+
+      assert.equal(await store.markInterruptedJobsOnBoot(), 1);
+      const reloaded = await store.getJob('job-boot-1');
+      assert.equal(reloaded?.status, 'cancelled');
     } finally {
       store.close();
     }

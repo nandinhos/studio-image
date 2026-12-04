@@ -9,9 +9,16 @@ import {
   type DeterministicAdjustmentParams,
   type IArtifactStore,
   type ImageMimeType,
+  type JobRecord,
+  type JobStatus,
+  type PhotographicParams,
+  type PreservationProtocol,
   type ProjectRecord,
   type SaveAssetInput,
+  type SmartPresetRecord,
+  type StudioCommandId,
 } from '@nando/contracts';
+import { validateCommandSelection } from '../prompt-engine/index.js';
 import { resolveConfinedPath } from '../security/index.js';
 import { SqliteDatabase } from './sqlite-database.js';
 
@@ -318,4 +325,219 @@ export class WorkspaceArtifactStore implements IArtifactStore {
 
     return chain.reverse();
   }
+
+  async listCustomPresets(): Promise<readonly SmartPresetRecord[]> {
+    const rows = this.db.connection
+      .prepare('SELECT * FROM custom_presets ORDER BY created_at DESC, rowid DESC;')
+      .all() as SqlRow[];
+
+    return rows.map((row) => ({
+      id: readRequiredString(row, 'id'),
+      name: readRequiredString(row, 'name'),
+      description: readRequiredString(row, 'description'),
+      builtIn: false,
+      commands: JSON.parse(readRequiredString(row, 'commands_json')) as StudioCommandId[],
+      photographic: JSON.parse(readRequiredString(row, 'photographic_json')) as Partial<PhotographicParams>,
+      preservation: JSON.parse(readRequiredString(row, 'preservation_json')) as Partial<PreservationProtocol>,
+      artisticDirection: readRequiredString(row, 'artistic_direction'),
+      createdAt: readRequiredString(row, 'created_at'),
+    }));
+  }
+
+  async saveCustomPreset(input: {
+    readonly name: string;
+    readonly description?: string;
+    readonly commands: readonly StudioCommandId[];
+    readonly photographic?: Partial<PhotographicParams>;
+    readonly preservation?: Partial<PreservationProtocol>;
+    readonly artisticDirection?: string;
+  }): Promise<SmartPresetRecord> {
+    const normalizedName = input.name.trim();
+    if (normalizedName.length < 1 || normalizedName.length > 80) {
+      throw new StudioError('VALIDATION_ERROR', 'Preset name must be between 1 and 80 characters.');
+    }
+
+    const validation = validateCommandSelection(input.commands);
+    if (!validation.valid) {
+      throw new StudioError(
+        'VALIDATION_ERROR',
+        validation.conflicts.map((c) => c.message).join(' '),
+        { conflicts: validation.conflicts },
+      );
+    }
+
+    const id = `custom-${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    const description = (input.description ?? '').trim() || 'Preset personalizado';
+    const commands = Array.from(new Set(input.commands));
+    const photographic = input.photographic ?? {};
+    const preservation = input.preservation ?? {};
+    const artisticDirection = (input.artisticDirection ?? '').trim();
+
+    this.db.connection
+      .prepare(
+        `INSERT INTO custom_presets (
+          id, name, description, commands_json, photographic_json, preservation_json,
+          artistic_direction, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      )
+      .run(
+        id,
+        normalizedName,
+        description,
+        JSON.stringify(commands),
+        JSON.stringify(photographic),
+        JSON.stringify(preservation),
+        artisticDirection,
+        now,
+        now,
+      );
+
+    return {
+      id,
+      name: normalizedName,
+      description,
+      builtIn: false,
+      commands,
+      photographic,
+      preservation,
+      artisticDirection,
+      createdAt: now,
+    };
+  }
+
+  async deleteCustomPreset(presetId: string): Promise<boolean> {
+    const info = this.db.connection
+      .prepare('DELETE FROM custom_presets WHERE id = ?;')
+      .run(presetId);
+    return Number(info.changes) > 0;
+  }
+
+  async getSetting<T = unknown>(key: string): Promise<T | null> {
+    const row = this.db.connection
+      .prepare('SELECT value_json FROM app_settings WHERE key = ?;')
+      .get(key) as SqlRow | undefined;
+    if (!row) return null;
+    const raw = readRequiredString(row, 'value_json');
+    return JSON.parse(raw) as T;
+  }
+
+  async getAllSettings(): Promise<Record<string, unknown>> {
+    const rows = this.db.connection
+      .prepare('SELECT key, value_json FROM app_settings ORDER BY key ASC;')
+      .all() as SqlRow[];
+    const result: Record<string, unknown> = {};
+    for (const row of rows) {
+      const k = readRequiredString(row, 'key');
+      const v = readRequiredString(row, 'value_json');
+      result[k] = JSON.parse(v) as unknown;
+    }
+    return result;
+  }
+
+  async setSetting(key: string, value: unknown): Promise<void> {
+    const trimmedKey = key.trim();
+    if (trimmedKey.length < 1 || trimmedKey.length > 80) {
+      throw new StudioError('VALIDATION_ERROR', 'Setting key must be between 1 and 80 characters.');
+    }
+    if (/(key|token|secret|password|credential|auth)/i.test(trimmedKey)) {
+      throw new StudioError(
+        'VALIDATION_ERROR',
+        `Sensitive setting key "${trimmedKey}" is forbidden in SQLite app_settings.`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    this.db.connection
+      .prepare(
+        `INSERT INTO app_settings (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at;`,
+      )
+      .run(trimmedKey, JSON.stringify(value ?? null), now);
+  }
+
+  async saveJob(job: JobRecord, providerId: string | null = null): Promise<void> {
+    this.db.connection
+      .prepare(
+        `INSERT INTO jobs (
+          id, project_id, provider_id, kind, status, prompt, source_asset_id,
+          result_asset_id, error_code, error_message, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          provider_id = COALESCE(excluded.provider_id, jobs.provider_id),
+          status = excluded.status,
+          result_asset_id = excluded.result_asset_id,
+          error_code = excluded.error_code,
+          error_message = excluded.error_message,
+          updated_at = excluded.updated_at;`,
+      )
+      .run(
+        job.id,
+        job.projectId,
+        providerId,
+        job.kind,
+        job.status,
+        job.prompt,
+        job.sourceAssetId,
+        job.resultAssetId,
+        job.errorCode,
+        job.errorMessage,
+        job.createdAt,
+        job.updatedAt,
+      );
+  }
+
+  async getJob(jobId: string): Promise<JobRecord | null> {
+    const row = this.db.connection
+      .prepare('SELECT * FROM jobs WHERE id = ?;')
+      .get(jobId) as SqlRow | undefined;
+    return row ? mapJobRow(row) : null;
+  }
+
+  async listJobs(projectId?: string): Promise<readonly JobRecord[]> {
+    const rows = (
+      projectId !== undefined
+        ? this.db.connection
+            .prepare('SELECT * FROM jobs WHERE project_id = ? ORDER BY created_at ASC, rowid ASC;')
+            .all(projectId)
+        : this.db.connection
+            .prepare('SELECT * FROM jobs ORDER BY created_at ASC, rowid ASC;')
+            .all()
+    ) as SqlRow[];
+    return rows.map(mapJobRow);
+  }
+
+  async markInterruptedJobsOnBoot(): Promise<number> {
+    const now = new Date().toISOString();
+    const info = this.db.connection
+      .prepare(
+        `UPDATE jobs
+         SET status = 'cancelled',
+             error_code = 'JOB_CANCELLED',
+             error_message = 'Job interrupted by application shutdown.',
+             updated_at = ?
+         WHERE status IN ('queued', 'running');`,
+      )
+      .run(now);
+    return Number(info.changes);
+  }
+}
+
+function mapJobRow(row: SqlRow): JobRecord {
+  const kindRaw = readRequiredString(row, 'kind');
+  const statusRaw = readRequiredString(row, 'status');
+  return {
+    id: readRequiredString(row, 'id'),
+    projectId: readRequiredString(row, 'project_id'),
+    kind: kindRaw === 'edit' ? 'edit' : 'generate',
+    status: statusRaw as JobStatus,
+    prompt: readRequiredString(row, 'prompt'),
+    sourceAssetId: readNullableString(row, 'source_asset_id'),
+    resultAssetId: readNullableString(row, 'result_asset_id'),
+    errorCode: readNullableString(row, 'error_code'),
+    errorMessage: readNullableString(row, 'error_message'),
+    createdAt: readRequiredString(row, 'created_at'),
+    updatedAt: readRequiredString(row, 'updated_at'),
+  };
 }

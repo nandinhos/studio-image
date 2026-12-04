@@ -49,6 +49,47 @@ const MIGRATIONS: readonly Migration[] = [
         ON assets(parent_asset_id);
     `,
   },
+  {
+    version: 2,
+    name: '002_v1_studio_metadata',
+    upSql: `
+      CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        provider_id TEXT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('generate', 'edit')),
+        status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
+        prompt TEXT NOT NULL,
+        source_asset_id TEXT NULL REFERENCES assets(id) ON DELETE SET NULL,
+        result_asset_id TEXT NULL REFERENCES assets(id) ON DELETE SET NULL,
+        error_code TEXT NULL,
+        error_message TEXT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_jobs_project_created
+        ON jobs(project_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS custom_presets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        commands_json TEXT NOT NULL,
+        photographic_json TEXT NOT NULL,
+        preservation_json TEXT NOT NULL,
+        artistic_direction TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 /**
