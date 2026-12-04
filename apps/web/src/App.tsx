@@ -80,6 +80,7 @@ export function App() {
     readonly versionNumber: number;
   } | null>(null);
   const [deletingAsset, setDeletingAsset] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const blobCacheRef = useRef<Record<string, string>>({});
   const selectedAssetId =
@@ -249,6 +250,7 @@ export function App() {
     if (!assetPendingDelete || deletingAsset) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        setDeleteError(null);
         setAssetPendingDelete(null);
       }
     };
@@ -260,6 +262,7 @@ export function App() {
     if (!assetPendingDelete || deletingAsset) return;
     const target = assetPendingDelete;
     setDeletingAsset(true);
+    setDeleteError(null);
     setErrorBanner(null);
 
     try {
@@ -296,7 +299,9 @@ export function App() {
       setStatusText('Edição excluída');
       setTimeout(() => setStatusText('Pronto'), 2000);
     } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : 'Falha ao excluir edição.');
+      const msg = err instanceof Error ? err.message : 'Falha ao excluir edição.';
+      setDeleteError(msg);
+      setErrorBanner(msg);
     } finally {
       setDeletingAsset(false);
     }
@@ -435,7 +440,10 @@ export function App() {
           assets={assets}
           selectedAsset={selectedAsset}
           onSelectAsset={selectAsset}
-          onRequestDeleteAsset={(asset, versionNumber) => setAssetPendingDelete({ asset, versionNumber })}
+          onRequestDeleteAsset={(asset, versionNumber) => {
+            setDeleteError(null);
+            setAssetPendingDelete({ asset, versionNumber });
+          }}
           onImportBase64={async (base64) => {
             setErrorBanner(null);
             const imported = await transport.importAssetBase64(selectedProjectId, base64);
@@ -566,7 +574,7 @@ export function App() {
       {errorBanner && (
         <div
           className="error-banner"
-          style={{ position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 90 }}
+          style={{ position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 120 }}
         >
           {errorBanner}{' '}
           <button
@@ -636,7 +644,10 @@ export function App() {
         <div
           className="modal-backdrop"
           onClick={() => {
-            if (!deletingAsset) setAssetPendingDelete(null);
+            if (!deletingAsset) {
+              setDeleteError(null);
+              setAssetPendingDelete(null);
+            }
           }}
         >
           <div
@@ -675,11 +686,15 @@ export function App() {
                 ? 'Esta cópia será removida permanentemente do projeto no workspace local. O arquivo original no seu computador permanece intacto e versões derivadas continuam na listagem.'
                 : 'Esta edição será removida permanentemente da listagem e do workspace local. Outras versões do projeto continuam preservadas.'}
             </p>
+            {deleteError && <div className="error-banner">{deleteError}</div>}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button
                 type="button"
                 disabled={deletingAsset}
-                onClick={() => setAssetPendingDelete(null)}
+                onClick={() => {
+                  setDeleteError(null);
+                  setAssetPendingDelete(null);
+                }}
               >
                 Cancelar
               </button>
