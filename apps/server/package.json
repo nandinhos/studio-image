@@ -16,6 +16,7 @@
     "@nando/contracts": "0.1.0",
     "@nando/core": "0.1.0",
     "@nando/provider-codex": "0.1.0",
+    "@nando/provider-gemini": "0.1.0",
     "fastify": "^5.12.8"
   }
 }
