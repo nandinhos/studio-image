@@ -5,7 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SharpPipeline, WorkspaceArtifactStore, buildSanitizedEnv } from '@nando/core';
 import { CodexAppServerAdapter } from '@nando/provider-codex';
+import { GeminiImageProviderAdapter } from '@nando/provider-gemini';
 import { SseEventBus } from './jobs/index.js';
+import { ProviderRegistry } from './providers/provider-registry.js';
 import { createStudioServer, type StudioServerHandle } from './server.js';
 
 export interface CliOptions {
@@ -75,7 +77,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   const processor = new SharpPipeline({ rootDir: store.rootDir });
   const eventBus = new SseEventBus();
 
-  const provider = new CodexAppServerAdapter({
+  const codexProvider = new CodexAppServerAdapter({
     clientOptions: { codexBin: options.codexBin },
     onRateLimitsUpdated: (rateLimits) => {
       eventBus.emit({
@@ -86,11 +88,27 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     },
   });
 
+  const geminiProvider = new GeminiImageProviderAdapter({
+    getApiKey: () => process.env.NANDO_GEMINI_API_KEY ?? null,
+  });
+
+  const providerRegistry = new ProviderRegistry();
+  providerRegistry.register({
+    id: codexProvider.providerId,
+    displayName: 'ChatGPT (Codex OAuth)',
+    adapter: codexProvider,
+  });
+  providerRegistry.register({
+    id: geminiProvider.providerId,
+    displayName: 'Google Gemini / Imagen',
+    adapter: geminiProvider,
+  });
+
   const handle = await createStudioServer({
     port: options.port,
     store,
     processor,
-    provider,
+    providerRegistry,
     eventBus,
     webDistDir: options.webDistDir,
   });
@@ -105,7 +123,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 
   const shutdown = async () => {
     await handle.close();
-    await provider.close();
+    await codexProvider.close();
     store.close();
     process.exit(0);
   };

@@ -12,12 +12,14 @@ import {
   type RateLimitSummary,
 } from '@nando/contracts';
 import type { WorkspaceArtifactStore } from '@nando/core';
+import { ProviderRegistry } from '../providers/provider-registry.js';
 import type { SseEventBus } from './sse-event-bus.js';
 
 export interface JobQueueManagerOptions {
   readonly store: WorkspaceArtifactStore;
   readonly processor: IDeterministicProcessor;
-  readonly provider: IImageProviderAdapter;
+  readonly provider?: IImageProviderAdapter;
+  readonly providerRegistry?: ProviderRegistry;
   readonly eventBus: SseEventBus;
   readonly concurrency?: number;
 }
@@ -26,6 +28,7 @@ export interface EnqueueGenerateInput {
   readonly projectId: string;
   readonly prompt: string;
   readonly model?: string;
+  readonly providerId?: string;
   readonly transparentBackground?: boolean;
 }
 
@@ -34,11 +37,13 @@ export interface EnqueueEditInput {
   readonly sourceAssetId: string;
   readonly prompt: string;
   readonly model?: string;
+  readonly providerId?: string;
 }
 
 interface QueuedTask {
   readonly jobId: string;
   readonly model?: string;
+  readonly providerId?: string;
   readonly transparentBackground?: boolean;
 }
 
@@ -49,12 +54,13 @@ function mimeToExtension(mime: ImageMimeType): string {
 }
 
 /**
- * Gerencia fila de geração/edição com concorrência controlada, cancelamento e emissão SSE.
+ * Gerencia fila de geração/edição com concorrência controlada, cancelamento,
+ * seleção de provedor (automática ou explícita), persistência SQLite e emissão SSE.
  */
 export class JobQueueManager {
   private readonly store: WorkspaceArtifactStore;
   private readonly processor: IDeterministicProcessor;
-  private readonly provider: IImageProviderAdapter;
+  private readonly registry: ProviderRegistry;
   private readonly eventBus: SseEventBus;
   private readonly concurrency: number;
 
@@ -63,16 +69,47 @@ export class JobQueueManager {
   private readonly runningControllers = new Map<string, AbortController>();
   private readonly runningPromises = new Set<Promise<void>>();
   private shuttingDown = false;
+  private hydrated = false;
 
   constructor(options: JobQueueManagerOptions) {
     this.store = options.store;
     this.processor = options.processor;
-    this.provider = options.provider;
     this.eventBus = options.eventBus;
     this.concurrency = Math.max(1, options.concurrency ?? 1);
+
+    if (options.providerRegistry !== undefined) {
+      this.registry = options.providerRegistry;
+    } else if (options.provider !== undefined) {
+      const reg = new ProviderRegistry();
+      reg.register({
+        id: options.provider.providerId,
+        displayName: options.provider.providerId,
+        adapter: options.provider,
+      });
+      this.registry = reg;
+    } else {
+      throw new StudioError('PROVIDER_FAILURE', 'JobQueueManager requires provider or providerRegistry.');
+    }
+  }
+
+  private async ensureHydrated(): Promise<void> {
+    if (this.hydrated) return;
+    this.hydrated = true;
+    await this.store.markInterruptedJobsOnBoot();
+    const persisted = await this.store.listJobs();
+    for (const job of persisted) {
+      if (!this.jobs.has(job.id)) {
+        this.jobs.set(job.id, job);
+      }
+    }
+  }
+
+  private persistJob(job: JobRecord, providerId: string | null = null): void {
+    void this.store.saveJob(job, providerId).catch(() => {});
   }
 
   async enqueueGenerate(input: EnqueueGenerateInput): Promise<JobRecord> {
+    await this.ensureHydrated();
     if (this.shuttingDown) {
       throw new StudioError('JOB_CANCELLED', 'JobQueueManager is shutting down.');
     }
@@ -101,9 +138,11 @@ export class JobQueueManager {
     };
 
     this.jobs.set(job.id, job);
+    await this.store.saveJob(job, input.providerId ?? null);
     this.queue.push({
       jobId: job.id,
       model: input.model,
+      providerId: input.providerId,
       transparentBackground: input.transparentBackground,
     });
     this.scheduleDrain();
@@ -111,6 +150,7 @@ export class JobQueueManager {
   }
 
   async enqueueEdit(input: EnqueueEditInput): Promise<JobRecord> {
+    await this.ensureHydrated();
     if (this.shuttingDown) {
       throw new StudioError('JOB_CANCELLED', 'JobQueueManager is shutting down.');
     }
@@ -152,9 +192,11 @@ export class JobQueueManager {
     };
 
     this.jobs.set(job.id, job);
+    await this.store.saveJob(job, input.providerId ?? null);
     this.queue.push({
       jobId: job.id,
       model: input.model,
+      providerId: input.providerId,
     });
     this.scheduleDrain();
     return job;
@@ -281,6 +323,10 @@ export class JobQueueManager {
         throw new StudioError('STORAGE_NOT_FOUND', `Project not found: ${startedJob.projectId}`);
       }
 
+      const activeSetting = await this.store.getSetting<string>('activeProviderId');
+      const requestedProviderId = task.providerId ?? activeSetting ?? 'auto';
+      const adapter = await this.registry.resolve(requestedProviderId);
+
       const onProgress = (ev: { readonly phase: string; readonly message: string; readonly timestamp: string }) => {
         this.eventBus.emit({
           type: 'job.progress',
@@ -293,7 +339,7 @@ export class JobQueueManager {
 
       const candidate =
         startedJob.kind === 'generate'
-          ? await this.provider.generate(
+          ? await adapter.generate(
               {
                 jobId: startedJob.id,
                 prompt: startedJob.prompt,
@@ -313,7 +359,7 @@ export class JobQueueManager {
                 throw new StudioError('STORAGE_NOT_FOUND', `Source asset not found: ${startedJob.sourceAssetId}`);
               }
               const sourceAbsPath = this.store.resolveWorkspacePath(sourceAsset.relPath);
-              return this.provider.edit(
+              return adapter.edit(
                 {
                   jobId: startedJob.id,
                   prompt: startedJob.prompt,
@@ -353,15 +399,19 @@ export class JobQueueManager {
         sha256: integrity.sha256,
         width: integrity.dimensions.width,
         height: integrity.dimensions.height,
-        providerId: this.provider.providerId,
+        providerId: adapter.providerId,
         prompt: startedJob.prompt,
         revisedPrompt: candidate.revisedPrompt,
       });
 
-      const completed = this.updateJob(startedJob.id, {
-        status: 'completed',
-        resultAssetId: savedAsset.id,
-      });
+      const completed = this.updateJob(
+        startedJob.id,
+        {
+          status: 'completed',
+          resultAssetId: savedAsset.id,
+        },
+        adapter.providerId,
+      );
       this.eventBus.emit({
         type: 'job.completed',
         jobId: completed.id,
@@ -400,7 +450,7 @@ export class JobQueueManager {
     }
   }
 
-  private updateJob(jobId: string, patch: Partial<JobRecord>): JobRecord {
+  private updateJob(jobId: string, patch: Partial<JobRecord>, providerId: string | null = null): JobRecord {
     const current = this.jobs.get(jobId);
     if (!current) {
       throw new StudioError('STORAGE_NOT_FOUND', `Job not found: ${jobId}`);
@@ -411,6 +461,7 @@ export class JobQueueManager {
       updatedAt: new Date().toISOString(),
     };
     this.jobs.set(jobId, updated);
+    this.persistJob(updated, providerId);
     return updated;
   }
 }

@@ -7,6 +7,7 @@ import {
 } from '@nando/contracts';
 import type { WorkspaceArtifactStore } from '@nando/core';
 import { JobQueueManager, SseEventBus } from './jobs/index.js';
+import { ProviderRegistry } from './providers/provider-registry.js';
 import { registerApiRoutes } from './routes/api-routes.js';
 import { registerStaticUiRoutes } from './routes/static-ui.js';
 import {
@@ -26,6 +27,7 @@ export interface CreateStudioServerOptions {
   readonly store?: WorkspaceArtifactStore;
   readonly processor?: IDeterministicProcessor;
   readonly provider?: IImageProviderAdapter;
+  readonly providerRegistry?: ProviderRegistry;
   readonly eventBus?: SseEventBus;
   readonly concurrency?: number;
   readonly allowedImportRootDir?: string;
@@ -132,11 +134,27 @@ export async function createStudioServer(
     };
   });
 
-  if (options.store !== undefined && options.processor !== undefined && options.provider !== undefined) {
+  const resolvedRegistry = (() => {
+    if (options.providerRegistry !== undefined) {
+      return options.providerRegistry;
+    }
+    if (options.provider !== undefined) {
+      const reg = new ProviderRegistry();
+      reg.register({
+        id: options.provider.providerId,
+        displayName: options.provider.providerId,
+        adapter: options.provider,
+      });
+      return reg;
+    }
+    return null;
+  })();
+
+  if (options.store !== undefined && options.processor !== undefined && resolvedRegistry !== null) {
     jobQueue = new JobQueueManager({
       store: options.store,
       processor: options.processor,
-      provider: options.provider,
+      providerRegistry: resolvedRegistry,
       eventBus,
       concurrency: options.concurrency,
     });
@@ -144,7 +162,7 @@ export async function createStudioServer(
     registerApiRoutes(app, {
       store: options.store,
       processor: options.processor,
-      provider: options.provider,
+      providerRegistry: resolvedRegistry,
       jobQueue,
       eventBus,
       allowedImportRootDir: options.allowedImportRootDir,

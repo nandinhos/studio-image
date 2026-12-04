@@ -6,23 +6,33 @@ import {
   StudioError,
   type DeterministicAdjustmentParams,
   type IDeterministicProcessor,
-  type IImageProviderAdapter,
+  type PhotographicParams,
+  type PreservationProtocol,
+  type PromptCompositionInput,
+  type StudioCommandId,
 } from '@nando/contracts';
 import {
   ApplyAdjustmentsUseCase,
+  BUILTIN_SMART_PRESETS,
   ExportAssetUseCase,
   ImportAssetUseCase,
   ListHistoryUseCase,
+  STUDIO_COMMANDS,
+  STUDIO_GROUPS,
+  composeTechnicalPrompt,
+  createDefaultPromptInput,
   detectImageMimeFromFile,
+  getBuiltinPresetById,
   resolveConfinedPath,
   type WorkspaceArtifactStore,
 } from '@nando/core';
 import type { JobQueueManager, SseEventBus } from '../jobs/index.js';
+import type { ProviderRegistry } from '../providers/provider-registry.js';
 
 export interface ApiRoutesDependencies {
   readonly store: WorkspaceArtifactStore;
   readonly processor: IDeterministicProcessor;
-  readonly provider: IImageProviderAdapter;
+  readonly providerRegistry: ProviderRegistry;
   readonly jobQueue: JobQueueManager;
   readonly eventBus: SseEventBus;
   readonly allowedImportRootDir?: string;
@@ -93,12 +103,121 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
   });
 
   app.get('/api/account/status', async () => {
+    const activeSetting = await deps.store.getSetting<string>('activeProviderId');
+    const adapter = await deps.providerRegistry.resolve(activeSetting ?? 'auto');
     const [capabilities, account, models] = await Promise.all([
-      deps.provider.getCapabilities(),
-      deps.provider.getAccountStatus(),
-      deps.provider.listModels(),
+      adapter.getCapabilities(),
+      adapter.getAccountStatus(),
+      adapter.listModels(),
     ]);
     return { capabilities, account, models };
+  });
+
+  app.get('/api/providers', async () => {
+    const [providers, activeProviderId] = await Promise.all([
+      deps.providerRegistry.listSummaries(),
+      deps.store.getSetting<string>('activeProviderId'),
+    ]);
+    return {
+      providers,
+      activeProviderId: activeProviderId ?? 'auto',
+    };
+  });
+
+  app.get('/api/prompt/catalog', async () => {
+    return {
+      studios: STUDIO_GROUPS,
+      commands: STUDIO_COMMANDS,
+      defaults: createDefaultPromptInput('edit'),
+    };
+  });
+
+  app.post('/api/prompt/compose', async (request) => {
+    const body = asRecord(request.body);
+    const defaults = createDefaultPromptInput(body.mode === 'generate' ? 'generate' : 'edit');
+    const commands = Array.isArray(body.commands) ? (body.commands as StudioCommandId[]) : defaults.commands;
+    const photographic =
+      typeof body.photographic === 'object' && body.photographic !== null
+        ? { ...defaults.photographic, ...(body.photographic as Partial<PhotographicParams>) }
+        : defaults.photographic;
+    const preservation =
+      typeof body.preservation === 'object' && body.preservation !== null
+        ? { ...defaults.preservation, ...(body.preservation as Partial<PreservationProtocol>) }
+        : defaults.preservation;
+
+    const input: PromptCompositionInput = {
+      mode: defaults.mode,
+      commands,
+      photographic,
+      preservation,
+      artisticDirection: readOptionalString(body, 'artisticDirection') ?? '',
+      commandOverrides:
+        typeof body.commandOverrides === 'object' && body.commandOverrides !== null
+          ? (body.commandOverrides as PromptCompositionInput['commandOverrides'])
+          : undefined,
+    };
+
+    return composeTechnicalPrompt(input);
+  });
+
+  app.get('/api/presets', async () => {
+    const custom = await deps.store.listCustomPresets();
+    return {
+      presets: [...BUILTIN_SMART_PRESETS, ...custom],
+    };
+  });
+
+  app.post('/api/presets', async (request, reply) => {
+    const body = asRecord(request.body);
+    const name = readRequiredString(body, 'name');
+    const description = readOptionalString(body, 'description');
+    const commands = Array.isArray(body.commands) ? (body.commands as StudioCommandId[]) : [];
+    const photographic =
+      typeof body.photographic === 'object' && body.photographic !== null
+        ? (body.photographic as Partial<PhotographicParams>)
+        : {};
+    const preservation =
+      typeof body.preservation === 'object' && body.preservation !== null
+        ? (body.preservation as Partial<PreservationProtocol>)
+        : {};
+    const artisticDirection = readOptionalString(body, 'artisticDirection') ?? '';
+
+    const preset = await deps.store.saveCustomPreset({
+      name,
+      description,
+      commands,
+      photographic,
+      preservation,
+      artisticDirection,
+    });
+    return reply.code(201).send({ preset });
+  });
+
+  app.delete('/api/presets/:id', async (request) => {
+    const params = asRecord(request.params);
+    const presetId = readRequiredString(params, 'id');
+    if (getBuiltinPresetById(presetId)) {
+      throw new StudioError('VALIDATION_ERROR', `Built-in preset "${presetId}" cannot be deleted.`);
+    }
+    const deleted = await deps.store.deleteCustomPreset(presetId);
+    if (!deleted) {
+      throw new StudioError('STORAGE_NOT_FOUND', `Preset not found: ${presetId}`, { presetId });
+    }
+    return { deleted: true };
+  });
+
+  app.get('/api/settings', async () => {
+    const settings = await deps.store.getAllSettings();
+    return { settings };
+  });
+
+  app.put('/api/settings', async (request) => {
+    const body = asRecord(request.body);
+    for (const [key, value] of Object.entries(body)) {
+      await deps.store.setSetting(key, value);
+    }
+    const settings = await deps.store.getAllSettings();
+    return { settings };
   });
 
   app.get('/api/projects', async () => {
@@ -220,12 +339,14 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
     const projectId = readRequiredString(body, 'projectId');
     const prompt = readRequiredString(body, 'prompt');
     const model = readOptionalString(body, 'model');
+    const providerId = readOptionalString(body, 'providerId');
     const transparentBackground = readOptionalBoolean(body, 'transparentBackground');
 
     const job = await deps.jobQueue.enqueueGenerate({
       projectId,
       prompt,
       model,
+      providerId,
       transparentBackground,
     });
     return reply.code(202).send({ job });
@@ -237,12 +358,14 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
     const sourceAssetId = readRequiredString(body, 'sourceAssetId');
     const prompt = readRequiredString(body, 'prompt');
     const model = readOptionalString(body, 'model');
+    const providerId = readOptionalString(body, 'providerId');
 
     const job = await deps.jobQueue.enqueueEdit({
       projectId,
       sourceAssetId,
       prompt,
       model,
+      providerId,
     });
     return reply.code(202).send({ job });
   });
