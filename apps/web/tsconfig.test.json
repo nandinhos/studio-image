@@ -8,6 +8,7 @@
   "include": [
     "src/index.ts",
     "src/transport/**/*.ts",
+    "src/state/**/*.ts",
     "src/test/**/*.ts"
   ]
 }

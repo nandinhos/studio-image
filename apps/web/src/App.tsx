@@ -2,36 +2,85 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AccountStatus,
   AssetRecord,
-  DeterministicAdjustmentParams,
   JobRecord,
+  PhotographicParams,
+  PreservationProtocol,
   ProjectRecord,
-  ProviderModelInfo,
+  SidebarSectionId,
+  SmartPresetRecord,
+  StudioCommandDefinition,
+  StudioCommandId,
+  StudioGroupDefinition,
 } from '@nando/contracts';
 import { CanvasStage } from './components/CanvasStage.js';
-import { InspectorPanel } from './components/InspectorPanel.js';
-import { PromptPanel } from './components/PromptPanel.js';
-import { TopBar } from './components/TopBar.js';
-import { WebHttpTransport } from './transport/web-http-transport.js';
+import { RightStudioPanel } from './components/RightStudioPanel.js';
+import { StatusBar } from './components/StatusBar.js';
+import { StudioSidebar } from './components/StudioSidebar.js';
+import {
+  DEFAULT_CLIENT_PHOTOGRAPHIC,
+  DEFAULT_CLIENT_PRESERVATION,
+  canRedoSelection,
+  canUndoSelection,
+  createSelectionHistory,
+  getIntensityLabelPt,
+  pushSelectionHistory,
+  redoSelection,
+  toggleCommandSelection,
+  undoSelection,
+} from './state/nis-state.js';
+import { WebHttpTransport, type ProviderSummaryDto } from './transport/web-http-transport.js';
 
 export function App() {
   const transport = useMemo(() => new WebHttpTransport(), []);
 
   const [hasToken, setHasToken] = useState(() => transport.hasToken());
   const [manualToken, setManualToken] = useState('');
+
+  // Catálogo, Presets e Provedores
+  const [studios, setStudios] = useState<readonly StudioGroupDefinition[]>([]);
+  const [commands, setCommands] = useState<readonly StudioCommandDefinition[]>([]);
+  const [presets, setPresets] = useState<readonly SmartPresetRecord[]>([]);
+  const [providers, setProviders] = useState<readonly ProviderSummaryDto[]>([]);
+  const [activeProviderId, setActiveProviderId] = useState<string>('auto');
   const [account, setAccount] = useState<AccountStatus | null>(null);
-  const [models, setModels] = useState<readonly ProviderModelInfo[]>([]);
-  const [selectedModel, setSelectedModel] = useState('');
+
+  // Navegação e Projetos
+  const [activeSection, setActiveSection] = useState<SidebarSectionId>('styles');
   const [projects, setProjects] = useState<readonly ProjectRecord[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [assets, setAssets] = useState<readonly AssetRecord[]>([]);
-  const [selectedAssetId, setSelectedAssetId] = useState('');
-  const [activeJob, setActiveJob] = useState<JobRecord | null>(null);
-  const [progressMessage, setProgressMessage] = useState<string | null>(null);
-  const [sseConnected, setSseConnected] = useState(false);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [selectionHistory, setSelectionHistory] = useState(() => createSelectionHistory());
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
 
+  // Estado do Motor de Prompt NIS
+  const [mode, setMode] = useState<'generate' | 'edit'>('generate');
+  const [activeCommands, setActiveCommands] = useState<readonly StudioCommandId[]>([]);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
+  const [photographic, setPhotographic] = useState<PhotographicParams>(DEFAULT_CLIENT_PHOTOGRAPHIC);
+  const [preservation, setPreservation] = useState<PreservationProtocol>(DEFAULT_CLIENT_PRESERVATION);
+  const [artisticDirection, setArtisticDirection] = useState('');
+
+  // Execução & Modais
+  const [activeJob, setActiveJob] = useState<JobRecord | null>(null);
+  const [progressMessage, setProgressMessage] = useState<string | null>(null);
+  const [statusText, setStatusText] = useState('Pronto');
+  const [sseConnected, setSseConnected] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [composedPreview, setComposedPreview] = useState<string | null>(null);
+  const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
+
   const blobCacheRef = useRef<Record<string, string>>({});
+  const selectedAssetId =
+    selectionHistory.index >= 0 ? (selectionHistory.entries[selectionHistory.index] ?? '') : '';
+
+  const selectAsset = useCallback((assetId: string) => {
+    setSelectionHistory((prev) => pushSelectionHistory(prev, assetId));
+    if (assetId) {
+      setMode('edit');
+    }
+  }, []);
 
   const loadAssetBlob = useCallback(
     async (assetId: string) => {
@@ -44,20 +93,17 @@ export function App() {
   );
 
   const loadProjectAssets = useCallback(
-    async (projectId: string, preferredAssetId?: string) => {
+    async (projectId: string) => {
       if (!projectId) {
         setAssets([]);
-        setSelectedAssetId('');
+        setSelectionHistory(createSelectionHistory());
         return;
       }
       const history = await transport.getProjectHistory(projectId);
       setAssets(history.assets);
-      const targetId =
-        preferredAssetId ??
-        (history.assets.length > 0 ? history.assets[history.assets.length - 1]!.id : '');
-      if (targetId) {
-        setSelectedAssetId(targetId);
-      }
+      const lastId = history.assets.length > 0 ? history.assets[history.assets.length - 1]!.id : '';
+      setSelectionHistory(createSelectionHistory(lastId));
+      setMode(lastId ? 'edit' : 'generate');
     },
     [transport],
   );
@@ -66,21 +112,33 @@ export function App() {
     if (!transport.hasToken()) return;
     setErrorBanner(null);
     try {
-      const [overview, loadedProjects] = await Promise.all([
-        transport.getAccountOverview(),
+      const [catalog, loadedPresets, providerList, loadedProjects, overview] = await Promise.all([
+        transport.getPromptCatalog(),
+        transport.listPresets(),
+        transport.listProviders(),
         transport.listProjects(),
+        transport.getAccountOverview(),
       ]);
-      setAccount(overview.account);
-      setModels(overview.models);
-      setProjects(loadedProjects);
 
-      const firstProjectId = loadedProjects[0]?.id ?? '';
-      setSelectedProjectId(firstProjectId);
-      if (firstProjectId) {
-        await loadProjectAssets(firstProjectId);
+      setStudios(catalog.studios);
+      setCommands(catalog.commands);
+      setPresets(loadedPresets);
+      setProviders(providerList.providers);
+      setActiveProviderId(providerList.activeProviderId);
+      setAccount(overview.account);
+
+      let activeProjects = loadedProjects;
+      if (activeProjects.length === 0) {
+        const defaultProj = await transport.createProject('Projeto Inicial');
+        activeProjects = [defaultProj];
       }
+
+      setProjects(activeProjects);
+      const firstId = activeProjects[0]!.id;
+      setSelectedProjectId(firstId);
+      await loadProjectAssets(firstId);
     } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : 'Falha ao conectar ao backend local.');
+      setErrorBanner(err instanceof Error ? err.message : 'Falha ao inicializar estúdio.');
     }
   }, [loadProjectAssets, transport]);
 
@@ -97,29 +155,31 @@ export function App() {
         return;
       }
       if (event.type === 'job.started') {
-        setProgressMessage('Turno Codex iniciado...');
+        setStatusText('Renderizando...');
+        setProgressMessage('Turno iniciado no motor de imagem...');
         return;
       }
       if (event.type === 'job.progress') {
+        setStatusText('Renderizando...');
         setProgressMessage(`${event.phase}: ${event.message}`);
         return;
       }
       if (event.type === 'job.completed') {
+        setStatusText('Pronto');
         setProgressMessage(null);
         setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'completed' } : prev));
-        setAssets((prev) => {
-          const exists = prev.some((a) => a.id === event.asset.id);
-          return exists ? prev : [...prev, event.asset];
-        });
-        setSelectedAssetId(event.asset.id);
+        setAssets((prev) => (prev.some((a) => a.id === event.asset.id) ? prev : [...prev, event.asset]));
+        selectAsset(event.asset.id);
         return;
       }
       if (event.type === 'job.cancelled') {
-        setProgressMessage('Job cancelado.');
+        setStatusText('Pronto');
+        setProgressMessage('Renderização cancelada.');
         setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'cancelled' } : prev));
         return;
       }
       if (event.type === 'job.failed') {
+        setStatusText('Pronto');
         setProgressMessage(null);
         setErrorBanner(`${event.errorCode}: ${event.message}`);
         setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'failed' } : prev));
@@ -130,7 +190,7 @@ export function App() {
       unsub();
       setSseConnected(false);
     };
-  }, [hasToken, transport]);
+  }, [hasToken, selectAsset, transport]);
 
   const selectedAsset = useMemo(
     () => assets.find((a) => a.id === selectedAssetId) ?? null,
@@ -143,12 +203,8 @@ export function App() {
   );
 
   useEffect(() => {
-    if (selectedAsset) {
-      void loadAssetBlob(selectedAsset.id);
-    }
-    if (parentAsset) {
-      void loadAssetBlob(parentAsset.id);
-    }
+    if (selectedAsset) void loadAssetBlob(selectedAsset.id);
+    if (parentAsset) void loadAssetBlob(parentAsset.id);
   }, [loadAssetBlob, parentAsset, selectedAsset]);
 
   useEffect(() => {
@@ -159,9 +215,35 @@ export function App() {
     };
   }, []);
 
+  const summaryBullets = useMemo(() => {
+    return [
+      `Modo: ${mode === 'edit' ? 'Edição de imagem' : 'Geração nova'}`,
+      `Intensidade: ${photographic.intensity}% (${getIntensityLabelPt(photographic.intensity)})`,
+      `Comandos ativos (${activeCommands.length}): ${activeCommands.join(', ') || 'Nenhum'}`,
+      `Proporção: ${photographic.aspectRatio === 'original' ? 'Original' : photographic.aspectRatio}`,
+    ];
+  }, [activeCommands, mode, photographic]);
+
+  const buildComposePayload = () => ({
+    mode,
+    commands: activeCommands,
+    photographic,
+    preservation,
+    artisticDirection,
+  });
+
   if (!hasToken) {
     return (
-      <main style={{ maxWidth: '420px', margin: '15vh auto', padding: '1.5rem', background: 'var(--surface)', borderRadius: '8px', border: '1px solid var(--border)' }}>
+      <main
+        style={{
+          maxWidth: '420px',
+          margin: '15vh auto',
+          padding: '1.5rem',
+          background: 'var(--bg-panel)',
+          borderRadius: '10px',
+          border: '1px solid var(--border)',
+        }}
+      >
         <h1 style={{ marginTop: 0 }}>Nando Image Studio</h1>
         <p className="meta-text">Informe o token de sessão loopback impresso pela CLI.</p>
         <div className="row">
@@ -186,99 +268,262 @@ export function App() {
     );
   }
 
+  const activeProject = projects.find((p) => p.id === selectedProjectId);
+
   return (
-    <div className="studio-shell">
-      <TopBar
-        account={account}
-        models={models}
-        selectedModel={selectedModel}
-        onSelectModel={setSelectedModel}
-        projects={projects}
-        selectedProjectId={selectedProjectId}
-        onSelectProject={(projectId) => {
-          setSelectedProjectId(projectId);
-          void loadProjectAssets(projectId);
-        }}
-        onCreateProject={async (name) => {
-          const created = await transport.createProject(name);
-          setProjects((prev) => [created, ...prev]);
-          setSelectedProjectId(created.id);
-          setAssets([]);
-          setSelectedAssetId('');
-        }}
-        sseConnected={sseConnected}
-      />
-
-      {errorBanner && (
-        <div className="error-banner" style={{ margin: '0.4rem 1rem' }}>
-          {errorBanner}
-        </div>
-      )}
-
-      <main className="studio-workspace">
-        <PromptPanel
+    <div className="nis-shell">
+      <div className="nis-workspace">
+        <StudioSidebar
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+          studios={studios}
+          commands={commands}
+          activeCommands={activeCommands}
+          onToggleCommand={(cmd) => {
+            const res = toggleCommandSelection(activeCommands, cmd, commands);
+            setActiveCommands(res.commands);
+            setConflictNotice(res.notice);
+            setActivePresetId(null);
+          }}
+          presets={presets}
+          activePresetId={activePresetId}
+          onApplyPreset={(preset) => {
+            setActiveCommands([...preset.commands]);
+            setPhotographic({ ...DEFAULT_CLIENT_PHOTOGRAPHIC, ...preset.photographic });
+            setPreservation({ ...DEFAULT_CLIENT_PRESERVATION, ...preset.preservation });
+            setArtisticDirection(preset.artisticDirection);
+            setActivePresetId(preset.id);
+            setConflictNotice(null);
+          }}
+          onDeletePreset={async (presetId) => {
+            await transport.deletePreset(presetId);
+            setPresets((prev) => prev.filter((p) => p.id !== presetId));
+            if (activePresetId === presetId) setActivePresetId(null);
+          }}
           projectId={selectedProjectId}
+          projects={projects}
+          onSelectProject={(projectId) => {
+            setSelectedProjectId(projectId);
+            void loadProjectAssets(projectId);
+          }}
+          onCreateProject={async (name) => {
+            const created = await transport.createProject(name);
+            setProjects((prev) => [created, ...prev]);
+            setSelectedProjectId(created.id);
+            setAssets([]);
+            setSelectionHistory(createSelectionHistory());
+            setMode('generate');
+          }}
+          assets={assets}
           selectedAsset={selectedAsset}
-          activeJob={activeJob}
-          progressMessage={progressMessage}
-          onImportFile={async (base64) => {
+          onSelectAsset={selectAsset}
+          onImportBase64={async (base64) => {
             setErrorBanner(null);
             const imported = await transport.importAssetBase64(selectedProjectId, base64);
             setAssets((prev) => [...prev, imported]);
-            setSelectedAssetId(imported.id);
+            selectAsset(imported.id);
           }}
-          onGenerate={async (prompt, transparentBackground) => {
+          onApplySharp={async (assetId, params) => {
             setErrorBanner(null);
-            const job = await transport.enqueueGenerate({
-              projectId: selectedProjectId,
-              prompt,
-              model: selectedModel || undefined,
-              transparentBackground,
-            });
-            setActiveJob(job);
-            setProgressMessage('Job na fila...');
+            const derived = await transport.applyAdjustments(assetId, params);
+            setAssets((prev) => [...prev, derived]);
+            selectAsset(derived.id);
           }}
-          onEditWithAi={async (assetId, prompt) => {
+          onExportAsset={async (assetId, filename) => {
             setErrorBanner(null);
-            const job = await transport.enqueueEdit({
-              projectId: selectedProjectId,
-              sourceAssetId: assetId,
-              prompt,
-              model: selectedModel || undefined,
-            });
-            setActiveJob(job);
-            setProgressMessage('Edição IA na fila...');
+            const res = await transport.exportAsset(assetId, filename, true);
+            return res.export.exportedPath;
+          }}
+        />
+
+        <CanvasStage
+          projectName={activeProject?.name ?? ''}
+          mode={mode}
+          onChangeMode={setMode}
+          selectedAsset={selectedAsset}
+          selectedUrl={selectedAsset ? (blobUrls[selectedAsset.id] ?? null) : null}
+          parentAsset={parentAsset}
+          parentUrl={parentAsset ? (blobUrls[parentAsset.id] ?? null) : null}
+          canUndo={canUndoSelection(selectionHistory)}
+          canRedo={canRedoSelection(selectionHistory)}
+          onUndo={() => {
+            const res = undoSelection(selectionHistory);
+            setSelectionHistory(res.state);
+          }}
+          onRedo={() => {
+            const res = redoSelection(selectionHistory);
+            setSelectionHistory(res.state);
+          }}
+          onImportBase64={async (base64) => {
+            setErrorBanner(null);
+            const imported = await transport.importAssetBase64(selectedProjectId, base64);
+            setAssets((prev) => [...prev, imported]);
+            selectAsset(imported.id);
+          }}
+        />
+
+        <RightStudioPanel
+          mode={mode}
+          activeCommands={activeCommands}
+          conflictNotice={conflictNotice}
+          onRemoveCommand={(id) => {
+            setActiveCommands((prev) => prev.filter((item) => item !== id));
+            setActivePresetId(null);
+          }}
+          photographic={photographic}
+          onChangePhotographic={(patch) => setPhotographic((prev) => ({ ...prev, ...patch }))}
+          preservation={preservation}
+          onChangePreservation={(patch) => setPreservation((prev) => ({ ...prev, ...patch }))}
+          artisticDirection={artisticDirection}
+          onChangeArtisticDirection={setArtisticDirection}
+          summaryBullets={summaryBullets}
+          activeJob={activeJob}
+          progressMessage={progressMessage}
+          onPreviewPrompt={async () => {
+            setErrorBanner(null);
+            try {
+              const composed = await transport.composePrompt(buildComposePayload());
+              setComposedPreview(composed.technicalPrompt);
+            } catch (err: unknown) {
+              setErrorBanner(err instanceof Error ? err.message : 'Erro ao compor prompt técnico.');
+            }
+          }}
+          onCopyPrompt={async () => {
+            setErrorBanner(null);
+            try {
+              const composed = await transport.composePrompt(buildComposePayload());
+              if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(composed.technicalPrompt);
+              }
+              setStatusText('Prompt copiado');
+              setTimeout(() => setStatusText('Pronto'), 2000);
+            } catch (err: unknown) {
+              setErrorBanner(err instanceof Error ? err.message : 'Erro ao copiar prompt técnico.');
+            }
+          }}
+          onOpenSavePreset={() => setSavePresetModalOpen(true)}
+          onResetDefaults={() => {
+            setActiveCommands([]);
+            setActivePresetId(null);
+            setConflictNotice(null);
+            setPhotographic(DEFAULT_CLIENT_PHOTOGRAPHIC);
+            setPreservation(DEFAULT_CLIENT_PRESERVATION);
+            setArtisticDirection('');
+          }}
+          onRender={async () => {
+            setErrorBanner(null);
+            try {
+              const composed = await transport.composePrompt(buildComposePayload());
+              setStatusText('Na fila...');
+              if (mode === 'edit' && selectedAsset) {
+                const job = await transport.enqueueEdit({
+                  projectId: selectedProjectId,
+                  sourceAssetId: selectedAsset.id,
+                  prompt: composed.technicalPrompt,
+                  providerId: activeProviderId,
+                });
+                setActiveJob(job);
+              } else {
+                const job = await transport.enqueueGenerate({
+                  projectId: selectedProjectId,
+                  prompt: composed.technicalPrompt,
+                  providerId: activeProviderId,
+                  transparentBackground: composed.transparentBackground,
+                });
+                setActiveJob(job);
+              }
+            } catch (err: unknown) {
+              setStatusText('Pronto');
+              setErrorBanner(err instanceof Error ? err.message : 'Erro ao iniciar renderização.');
+            }
           }}
           onCancelJob={async (jobId) => {
             const cancelled = await transport.cancelJob(jobId);
             setActiveJob(cancelled);
           }}
         />
+      </div>
 
-        <CanvasStage
-          selectedAsset={selectedAsset}
-          selectedUrl={selectedAsset ? (blobUrls[selectedAsset.id] ?? null) : null}
-          parentAsset={parentAsset}
-          parentUrl={parentAsset ? (blobUrls[parentAsset.id] ?? null) : null}
-        />
+      {errorBanner && (
+        <div
+          className="error-banner"
+          style={{ position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 90 }}
+        >
+          {errorBanner}{' '}
+          <button
+            type="button"
+            style={{ marginLeft: '8px', padding: '1px 6px' }}
+            onClick={() => setErrorBanner(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
-        <InspectorPanel
-          selectedAsset={selectedAsset}
-          assets={assets}
-          onSelectAsset={setSelectedAssetId}
-          onApplyAdjustments={async (assetId: string, params: DeterministicAdjustmentParams) => {
-            setErrorBanner(null);
-            const derived = await transport.applyAdjustments(assetId, params);
-            setAssets((prev) => [...prev, derived]);
-            setSelectedAssetId(derived.id);
-          }}
-          onExportAsset={async (assetId: string, destinationPath: string) => {
-            setErrorBanner(null);
-            const res = await transport.exportAsset(assetId, destinationPath, true);
-            return res.export.exportedPath;
-          }}
-        />
-      </main>
+      {composedPreview !== null && (
+        <div className="modal-backdrop" onClick={() => setComposedPreview(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <strong>Prompt Técnico Composto</strong>
+              <button type="button" onClick={() => setComposedPreview(null)}>
+                Fechar
+              </button>
+            </div>
+            <pre className="prompt-pre">{composedPreview}</pre>
+          </div>
+        </div>
+      )}
+
+      {savePresetModalOpen && (
+        <div className="modal-backdrop" onClick={() => setSavePresetModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
+            <strong>Salvar Preset Personalizado</strong>
+            <input
+              type="text"
+              placeholder="Nome do preset..."
+              value={newPresetName}
+              onChange={(e) => setNewPresetName(e.target.value)}
+            />
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setSavePresetModalOpen(false)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!newPresetName.trim()}
+                onClick={async () => {
+                  const created = await transport.createPreset({
+                    name: newPresetName.trim(),
+                    commands: activeCommands,
+                    photographic,
+                    preservation,
+                    artisticDirection,
+                  });
+                  setPresets((prev) => [...prev, created]);
+                  setActivePresetId(created.id);
+                  setNewPresetName('');
+                  setSavePresetModalOpen(false);
+                }}
+              >
+                Salvar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <StatusBar
+        providers={providers}
+        activeProviderId={activeProviderId}
+        onChangeProvider={async (providerId) => {
+          setActiveProviderId(providerId);
+          await transport.updateSettings({ activeProviderId: providerId });
+        }}
+        account={account}
+        statusText={statusText}
+        sseConnected={sseConnected}
+      />
     </div>
   );
 }

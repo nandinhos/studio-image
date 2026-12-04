@@ -2,13 +2,21 @@ import {
   StudioError,
   type AccountStatus,
   type AssetRecord,
+  type ComposedPromptResult,
   type DeterministicAdjustmentParams,
   type IStudioTransport,
   type JobRecord,
+  type PhotographicParams,
+  type PreservationProtocol,
   type ProjectRecord,
+  type PromptCompositionInput,
   type ProviderCapabilities,
   type ProviderModelInfo,
+  type SmartPresetRecord,
+  type StudioCommandDefinition,
+  type StudioCommandId,
   type StudioErrorCode,
+  type StudioGroupDefinition,
   type StudioSseEvent,
   type TransportEndpointConfig,
 } from '@nando/contracts';
@@ -19,6 +27,25 @@ export interface AccountOverviewResponse {
   readonly capabilities: ProviderCapabilities;
   readonly account: AccountStatus;
   readonly models: readonly ProviderModelInfo[];
+}
+
+export interface ProviderSummaryDto {
+  readonly id: string;
+  readonly displayName: string;
+  readonly capabilities: ProviderCapabilities;
+  readonly account: AccountStatus;
+  readonly models: readonly ProviderModelInfo[];
+}
+
+export interface ProvidersListResponse {
+  readonly providers: readonly ProviderSummaryDto[];
+  readonly activeProviderId: string;
+}
+
+export interface PromptCatalogResponse {
+  readonly studios: readonly StudioGroupDefinition[];
+  readonly commands: readonly StudioCommandDefinition[];
+  readonly defaults: PromptCompositionInput;
 }
 
 export interface ProjectHistoryResponse {
@@ -98,11 +125,12 @@ function toStudioError(status: number, payload: unknown): StudioError {
     (payload as { error: unknown }).error !== null
   ) {
     const errObj = (payload as { error: { code?: unknown; message?: unknown } }).error;
-    const rawCode = typeof errObj.code === 'string' && KNOWN_ERROR_CODES.has(errObj.code)
-      ? (errObj.code as StudioErrorCode)
-      : status === 401 || status === 403
-        ? 'SECURITY_UNAUTHORIZED_HTTP'
-        : 'PROVIDER_FAILURE';
+    const rawCode =
+      typeof errObj.code === 'string' && KNOWN_ERROR_CODES.has(errObj.code)
+        ? (errObj.code as StudioErrorCode)
+        : status === 401 || status === 403
+          ? 'SECURITY_UNAUTHORIZED_HTTP'
+          : 'PROVIDER_FAILURE';
     const message = typeof errObj.message === 'string' ? errObj.message : `HTTP ${status}`;
     return new StudioError(rawCode, message, { status });
   }
@@ -114,7 +142,7 @@ function toStudioError(status: number, payload: unknown): StudioError {
 }
 
 /**
- * Implementação Web Loopback de `IStudioTransport` com token efêmero e SSE em tempo real.
+ * Implementação Web Loopback de `IStudioTransport` com token efêmero, API NIS e SSE em tempo real.
  */
 export class WebHttpTransport implements IStudioTransport {
   private readonly baseUrl: string;
@@ -166,6 +194,60 @@ export class WebHttpTransport implements IStudioTransport {
 
   async getAccountOverview(): Promise<AccountOverviewResponse> {
     return this.requestJson<AccountOverviewResponse>('/api/account/status');
+  }
+
+  async listProviders(): Promise<ProvidersListResponse> {
+    return this.requestJson<ProvidersListResponse>('/api/providers');
+  }
+
+  async getPromptCatalog(): Promise<PromptCatalogResponse> {
+    return this.requestJson<PromptCatalogResponse>('/api/prompt/catalog');
+  }
+
+  async composePrompt(input: PromptCompositionInput): Promise<ComposedPromptResult> {
+    return this.requestJson<ComposedPromptResult>('/api/prompt/compose', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listPresets(): Promise<readonly SmartPresetRecord[]> {
+    const res = await this.requestJson<{ presets: SmartPresetRecord[] }>('/api/presets');
+    return res.presets;
+  }
+
+  async createPreset(input: {
+    readonly name: string;
+    readonly description?: string;
+    readonly commands: readonly StudioCommandId[];
+    readonly photographic?: Partial<PhotographicParams>;
+    readonly preservation?: Partial<PreservationProtocol>;
+    readonly artisticDirection?: string;
+  }): Promise<SmartPresetRecord> {
+    const res = await this.requestJson<{ preset: SmartPresetRecord }>('/api/presets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.preset;
+  }
+
+  async deletePreset(presetId: string): Promise<void> {
+    await this.requestJson<{ deleted: boolean }>(`/api/presets/${encodeURIComponent(presetId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getSettings(): Promise<Record<string, unknown>> {
+    const res = await this.requestJson<{ settings: Record<string, unknown> }>('/api/settings');
+    return res.settings;
+  }
+
+  async updateSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const res = await this.requestJson<{ settings: Record<string, unknown> }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    return res.settings;
   }
 
   async listProjects(): Promise<readonly ProjectRecord[]> {
@@ -235,6 +317,7 @@ export class WebHttpTransport implements IStudioTransport {
     readonly projectId: string;
     readonly prompt: string;
     readonly model?: string;
+    readonly providerId?: string;
     readonly transparentBackground?: boolean;
   }): Promise<JobRecord> {
     const res = await this.requestJson<{ job: JobRecord }>('/api/jobs/generate', {
@@ -249,6 +332,7 @@ export class WebHttpTransport implements IStudioTransport {
     readonly sourceAssetId: string;
     readonly prompt: string;
     readonly model?: string;
+    readonly providerId?: string;
   }): Promise<JobRecord> {
     const res = await this.requestJson<{ job: JobRecord }>('/api/jobs/edit', {
       method: 'POST',
