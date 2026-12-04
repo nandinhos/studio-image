@@ -28,12 +28,15 @@ import {
   toggleCommandSelection,
   undoSelection,
 } from './state/nis-state.js';
+import { TauriBridgeTransport, isTauriRuntime } from './transport/tauri-bridge-transport.js';
 import { WebHttpTransport, type ProviderSummaryDto } from './transport/web-http-transport.js';
 
 export function App() {
+  const inTauri = useMemo(() => isTauriRuntime(), []);
   const transport = useMemo(() => new WebHttpTransport(), []);
 
   const [hasToken, setHasToken] = useState(() => transport.hasToken());
+  const [desktopBootError, setDesktopBootError] = useState<string | null>(null);
   const [manualToken, setManualToken] = useState('');
 
   // Catálogo, Presets e Provedores
@@ -143,6 +146,28 @@ export function App() {
   }, [loadProjectAssets, transport]);
 
   useEffect(() => {
+    if (!inTauri || hasToken) return;
+    const bridge = new TauriBridgeTransport();
+    let cancelled = false;
+
+    bridge
+      .getEndpointConfig()
+      .then((cfg) => {
+        if (cancelled) return;
+        transport.configureEndpoint(cfg.baseUrl, cfg.token);
+        setHasToken(transport.hasToken());
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setDesktopBootError(err instanceof Error ? err.message : 'Falha ao iniciar motor local.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasToken, inTauri, transport]);
+
+  useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
@@ -233,6 +258,29 @@ export function App() {
   });
 
   if (!hasToken) {
+    if (inTauri) {
+      return (
+        <main
+          style={{
+            maxWidth: '420px',
+            margin: '18vh auto',
+            padding: '1.5rem',
+            background: 'var(--bg-panel)',
+            borderRadius: '10px',
+            border: '1px solid var(--border)',
+            textAlign: 'center',
+          }}
+        >
+          <h1 style={{ marginTop: 0 }}>Nando Image Studio</h1>
+          {desktopBootError ? (
+            <div className="error-banner">{desktopBootError}</div>
+          ) : (
+            <p className="meta-text">Inicializando motor local e servidor loopback...</p>
+          )}
+        </main>
+      );
+    }
+
     return (
       <main
         style={{

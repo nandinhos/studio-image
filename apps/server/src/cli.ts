@@ -15,6 +15,7 @@ export interface CliOptions {
   readonly port: number;
   readonly webDistDir?: string;
   readonly noOpen: boolean;
+  readonly sidecar: boolean;
   readonly codexBin: string;
 }
 
@@ -23,11 +24,17 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   let port = 0;
   let webDistDir: string | undefined;
   let noOpen = false;
+  let sidecar = false;
   let codexBin = 'codex';
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--no-open') {
+      noOpen = true;
+      continue;
+    }
+    if (arg === '--sidecar') {
+      sidecar = true;
       noOpen = true;
       continue;
     }
@@ -55,6 +62,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     port,
     webDistDir,
     noOpen,
+    sidecar,
     codexBin,
   };
 }
@@ -113,12 +121,25 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     webDistDir: options.webDistDir,
   });
 
-  const launchUrl = `${handle.baseUrl}/#token=${handle.token}`;
-  process.stdout.write(`Nando Image Studio running at ${launchUrl}\n`);
-  process.stdout.write(`Workspace: ${store.rootDir}\n`);
+  if (options.sidecar) {
+    process.stdout.write(
+      JSON.stringify({
+        event: 'sidecar.ready',
+        baseUrl: handle.baseUrl,
+        port: handle.port,
+        token: handle.token,
+        workspaceDir: store.rootDir,
+        version: '1.0.0',
+      }) + '\n',
+    );
+  } else {
+    const launchUrl = `${handle.baseUrl}/#token=${handle.token}`;
+    process.stdout.write(`Nando Image Studio running at ${launchUrl}\n`);
+    process.stdout.write(`Workspace: ${store.rootDir}\n`);
 
-  if (!options.noOpen) {
-    openBrowserLocal(launchUrl);
+    if (!options.noOpen) {
+      openBrowserLocal(launchUrl);
+    }
   }
 
   const shutdown = async () => {

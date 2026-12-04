@@ -1,6 +1,13 @@
 export type { IStudioTransport } from '@nando/contracts';
 
 export {
+  TauriBridgeTransport,
+  isTauriRuntime,
+  type SidecarStatusPayload,
+  type TauriBridgeTransportOptions,
+  type TauriInvokeFn,
+} from './transport/tauri-bridge-transport.js';
+export {
   WebHttpTransport,
   extractAndScrubTokenFromLocation,
   type AccountOverviewResponse,

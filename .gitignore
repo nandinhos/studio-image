@@ -25,3 +25,8 @@ tmp/
 *.log
 .DS_Store
 Thumbs.db
+
+# Tauri Desktop generated & bundled sidecar artifacts
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/sidecar/*
+!apps/desktop/src-tauri/resources/sidecar/.gitkeep

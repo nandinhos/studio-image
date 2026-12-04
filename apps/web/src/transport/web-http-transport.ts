@@ -145,7 +145,7 @@ function toStudioError(status: number, payload: unknown): StudioError {
  * Implementação Web Loopback de `IStudioTransport` com token efêmero, API NIS e SSE em tempo real.
  */
 export class WebHttpTransport implements IStudioTransport {
-  private readonly baseUrl: string;
+  private baseUrl: string;
   private token: string;
   private readonly fetchImpl: typeof fetch;
 
@@ -173,6 +173,11 @@ export class WebHttpTransport implements IStudioTransport {
     if (typeof window !== 'undefined' && this.token.length >= 24) {
       window.sessionStorage.setItem(SESSION_STORAGE_KEY, this.token);
     }
+  }
+
+  configureEndpoint(baseUrl: string, token: string): void {
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
+    this.token = token.trim();
   }
 
   hasToken(): boolean {

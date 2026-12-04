@@ -190,7 +190,12 @@ describe('@nando/server: E2E HTTP, Sharp, Jobs & SSE', () => {
     assert.equal(parsed.port, 4567);
     assert.equal(parsed.webDistDir, path.resolve('/tmp/web-dist'));
     assert.equal(parsed.noOpen, true);
+    assert.equal(parsed.sidecar, false);
     assert.equal(parsed.codexBin, '/usr/local/bin/codex');
+
+    const sidecarParsed = parseCliArgs(['--sidecar']);
+    assert.equal(sidecarParsed.sidecar, true);
+    assert.equal(sidecarParsed.noOpen, true);
   });
 
   it('runs full HTTP + Sharp + SSE + JobQueue + security E2E lifecycle', async () => {

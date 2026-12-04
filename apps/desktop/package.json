@@ -1,0 +1,14 @@
+{
+  "name": "@nando/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle:sidecar": "node ../../scripts/bundle-sidecar.mjs",
+    "typecheck": "node -e \"console.log('desktop typecheck delegated to cargo')\"",
+    "build": "node -e \"console.log('desktop build delegated to tauri:build')\"",
+    "test": "node --test test/*.test.mjs",
+    "tauri:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri:build": "cargo build --manifest-path src-tauri/Cargo.toml --release"
+  }
+}
