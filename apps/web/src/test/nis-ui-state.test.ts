@@ -5,9 +5,11 @@ import {
   canRedoSelection,
   canUndoSelection,
   createSelectionHistory,
+  formatAssetOriginLabelPt,
   getIntensityLabelPt,
   pushSelectionHistory,
   redoSelection,
+  removeAssetFromSelectionHistory,
   toggleCommandSelection,
   undoSelection,
 } from '../index.js';
@@ -95,5 +97,31 @@ describe('@nando/web: NIS state & undo/redo helpers', () => {
 
     const r1 = redoSelection(u1.state);
     assert.equal(r1.assetId, 'a3');
+  });
+
+  it('removes deleted assets from selection history cleanly and formats origin labels in Portuguese', () => {
+    assert.equal(formatAssetOriginLabelPt('imported'), 'Original importado');
+    assert.equal(formatAssetOriginLabelPt('ai_generated'), 'Gerado por IA');
+    assert.equal(formatAssetOriginLabelPt('ai_edited'), 'Edição IA');
+    assert.equal(formatAssetOriginLabelPt('deterministic_edit'), 'Ajuste local');
+
+    // Remove o item selecionado e aplica fallback para a versão anterior
+    let history = createSelectionHistory('a1');
+    history = pushSelectionHistory(history, 'a2');
+    history = pushSelectionHistory(history, 'a3');
+    const afterRemoveSelected = removeAssetFromSelectionHistory(history, 'a3', 'a2');
+    assert.deepEqual(afterRemoveSelected.entries, ['a1', 'a2']);
+    assert.equal(afterRemoveSelected.index, 1);
+
+    // Remove item intermediário não selecionado preservando seleção atual e colapsando duplicata adjacente
+    const historyWithDup = { entries: ['a1', 'a2', 'a1', 'a3'], index: 3 };
+    const afterRemoveMid = removeAssetFromSelectionHistory(historyWithDup, 'a2', 'a3');
+    assert.deepEqual(afterRemoveMid.entries, ['a1', 'a3']);
+    assert.equal(afterRemoveMid.index, 1);
+
+    // Remove o único/último item sem fallback
+    const single = createSelectionHistory('a1');
+    const empty = removeAssetFromSelectionHistory(single, 'a1', '');
+    assert.deepEqual(empty, { entries: [], index: -1 });
   });
 });

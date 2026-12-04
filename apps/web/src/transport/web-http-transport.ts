@@ -63,6 +63,12 @@ export interface ExportAssetResponse {
   };
 }
 
+export interface DeleteAssetResponse {
+  readonly deleted: boolean;
+  readonly assetId: string;
+  readonly reparentedChildren: number;
+}
+
 export interface WebHttpTransportOptions {
   readonly baseUrl?: string;
   readonly token?: string;
@@ -315,6 +321,12 @@ export class WebHttpTransport implements IStudioTransport {
     return this.requestJson<ExportAssetResponse>(`/api/assets/${encodeURIComponent(assetId)}/export`, {
       method: 'POST',
       body: JSON.stringify({ destinationPath, overwrite }),
+    });
+  }
+
+  async deleteAsset(assetId: string): Promise<DeleteAssetResponse> {
+    return this.requestJson<DeleteAssetResponse>(`/api/assets/${encodeURIComponent(assetId)}`, {
+      method: 'DELETE',
     });
   }
 

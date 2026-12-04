@@ -298,6 +298,17 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
     return reply.send(bytes);
   });
 
+  app.delete('/api/assets/:id', async (request) => {
+    const params = asRecord(request.params);
+    const assetId = readRequiredString(params, 'id');
+    const result = await deps.store.deleteAsset(assetId);
+    return {
+      deleted: result.deleted,
+      assetId: result.assetId,
+      reparentedChildren: result.reparentedChildren,
+    };
+  });
+
   app.post('/api/assets/:id/adjust', async (request, reply) => {
     const params = asRecord(request.params);
     const assetId = readRequiredString(params, 'id');

@@ -22,9 +22,11 @@ import {
   canRedoSelection,
   canUndoSelection,
   createSelectionHistory,
+  formatAssetOriginLabelPt,
   getIntensityLabelPt,
   pushSelectionHistory,
   redoSelection,
+  removeAssetFromSelectionHistory,
   toggleCommandSelection,
   undoSelection,
 } from './state/nis-state.js';
@@ -73,6 +75,11 @@ export function App() {
   const [composedPreview, setComposedPreview] = useState<string | null>(null);
   const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [assetPendingDelete, setAssetPendingDelete] = useState<{
+    readonly asset: AssetRecord;
+    readonly versionNumber: number;
+  } | null>(null);
+  const [deletingAsset, setDeletingAsset] = useState(false);
 
   const blobCacheRef = useRef<Record<string, string>>({});
   const selectedAssetId =
@@ -233,6 +240,69 @@ export function App() {
   }, [loadAssetBlob, parentAsset, selectedAsset]);
 
   useEffect(() => {
+    if (assetPendingDelete) {
+      void loadAssetBlob(assetPendingDelete.asset.id);
+    }
+  }, [assetPendingDelete, loadAssetBlob]);
+
+  useEffect(() => {
+    if (!assetPendingDelete || deletingAsset) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAssetPendingDelete(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [assetPendingDelete, deletingAsset]);
+
+  const handleConfirmDeleteAsset = useCallback(async () => {
+    if (!assetPendingDelete || deletingAsset) return;
+    const target = assetPendingDelete;
+    setDeletingAsset(true);
+    setErrorBanner(null);
+
+    try {
+      await transport.deleteAsset(target.asset.id);
+
+      const cachedUrl = blobCacheRef.current[target.asset.id];
+      if (cachedUrl) {
+        URL.revokeObjectURL(cachedUrl);
+        delete blobCacheRef.current[target.asset.id];
+        setBlobUrls((prev) => {
+          const next = { ...prev };
+          delete next[target.asset.id];
+          return next;
+        });
+      }
+
+      const history = await transport.getProjectHistory(selectedProjectId);
+      const remainingAssets = history.assets;
+      const fallbackAsset =
+        selectedAssetId === target.asset.id
+          ? remainingAssets[Math.max(0, Math.min(target.versionNumber - 2, remainingAssets.length - 1))] ??
+            remainingAssets[remainingAssets.length - 1] ??
+            null
+          : remainingAssets.find((a) => a.id === selectedAssetId) ?? null;
+
+      setAssets(remainingAssets);
+      setSelectionHistory((prev) =>
+        removeAssetFromSelectionHistory(prev, target.asset.id, fallbackAsset?.id ?? ''),
+      );
+      if (remainingAssets.length === 0) {
+        setMode('generate');
+      }
+      setAssetPendingDelete(null);
+      setStatusText('Edição excluída');
+      setTimeout(() => setStatusText('Pronto'), 2000);
+    } catch (err: unknown) {
+      setErrorBanner(err instanceof Error ? err.message : 'Falha ao excluir edição.');
+    } finally {
+      setDeletingAsset(false);
+    }
+  }, [assetPendingDelete, deletingAsset, selectedAssetId, selectedProjectId, transport]);
+
+  useEffect(() => {
     return () => {
       for (const url of Object.values(blobCacheRef.current)) {
         URL.revokeObjectURL(url);
@@ -365,6 +435,7 @@ export function App() {
           assets={assets}
           selectedAsset={selectedAsset}
           onSelectAsset={selectAsset}
+          onRequestDeleteAsset={(asset, versionNumber) => setAssetPendingDelete({ asset, versionNumber })}
           onImportBase64={async (base64) => {
             setErrorBanner(null);
             const imported = await transport.importAssetBase64(selectedProjectId, base64);
@@ -555,6 +626,70 @@ export function App() {
                 }}
               >
                 Salvar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {assetPendingDelete && (
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            if (!deletingAsset) setAssetPendingDelete(null);
+          }}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: '440px' }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-asset-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header-danger">
+              <strong id="delete-asset-modal-title">Excluir edição?</strong>
+            </div>
+            <div className="modal-item-summary">
+              {blobUrls[assetPendingDelete.asset.id] && (
+                <img
+                  className="modal-item-thumb"
+                  src={blobUrls[assetPendingDelete.asset.id]}
+                  alt={`Prévia v${assetPendingDelete.versionNumber}`}
+                />
+              )}
+              <div className="modal-item-meta">
+                <strong>
+                  v{assetPendingDelete.versionNumber} • {formatAssetOriginLabelPt(assetPendingDelete.asset.originKind)}
+                </strong>
+                <span className="meta-text">
+                  {assetPendingDelete.asset.width}×{assetPendingDelete.asset.height} • {assetPendingDelete.asset.mime}
+                </span>
+                <span className="meta-text">
+                  {new Date(assetPendingDelete.asset.createdAt).toLocaleString('pt-BR')}
+                </span>
+              </div>
+            </div>
+            <p className="meta-text" style={{ margin: 0 }}>
+              {assetPendingDelete.asset.originKind === 'imported'
+                ? 'Esta cópia será removida permanentemente do projeto no workspace local. O arquivo original no seu computador permanece intacto e versões derivadas continuam na listagem.'
+                : 'Esta edição será removida permanentemente da listagem e do workspace local. Outras versões do projeto continuam preservadas.'}
+            </p>
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                disabled={deletingAsset}
+                onClick={() => setAssetPendingDelete(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-danger-solid"
+                disabled={deletingAsset}
+                onClick={() => void handleConfirmDeleteAsset()}
+              >
+                {deletingAsset ? 'Excluindo...' : 'Excluir permanentemente'}
               </button>
             </div>
           </div>

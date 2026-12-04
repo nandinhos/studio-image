@@ -252,4 +252,105 @@ describe('@nando/server: Phase B E2E (catalog, compose, presets, settings, provi
       store.close();
     }
   });
+
+  it('deletes an intermediate project asset via DELETE /api/assets/:id, removes file, and reparents children', async () => {
+    const dir = createTempDir();
+    const store = new WorkspaceArtifactStore(dir);
+    const registry = new ProviderRegistry();
+    registry.register({
+      id: 'codex-app-server',
+      displayName: 'ChatGPT (Codex OAuth)',
+      adapter: new RegistryMockAdapter('codex-app-server', true, path.join(dir, '.tmp-codex')),
+    });
+
+    const server = await createStudioServer({
+      store,
+      processor: new SharpPipeline({ rootDir: dir }),
+      providerRegistry: registry,
+      sessionToken: 'f'.repeat(32),
+    });
+
+    try {
+      const headers = {
+        Authorization: `Bearer ${server.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const projRes = await fetch(`${server.baseUrl}/api/projects`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'Delete Asset E2E' }),
+      });
+      assert.equal(projRes.status, 201);
+      const { project } = (await projRes.json()) as { project: ProjectRecord };
+
+      const pngBuf = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 40, g: 120, b: 200 } },
+      })
+        .png()
+        .toBuffer();
+
+      const importRes = await fetch(`${server.baseUrl}/api/assets/import`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          projectId: project.id,
+          imageBase64: `data:image/png;base64,${pngBuf.toString('base64')}`,
+        }),
+      });
+      assert.equal(importRes.status, 201);
+      const { asset: v1 } = (await importRes.json()) as { asset: { id: string; sha256: string } };
+
+      const adj1Res = await fetch(`${server.baseUrl}/api/assets/${v1.id}/adjust`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ brightness: 1.15 }),
+      });
+      assert.equal(adj1Res.status, 201);
+      const { asset: v2 } = (await adj1Res.json()) as { asset: { id: string } };
+
+      const adj2Res = await fetch(`${server.baseUrl}/api/assets/${v2.id}/adjust`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ contrast: 1.2 }),
+      });
+      assert.equal(adj2Res.status, 201);
+      const { asset: v3 } = (await adj2Res.json()) as { asset: { id: string } };
+
+      const delRes = await fetch(`${server.baseUrl}/api/assets/${v2.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${server.token}` },
+      });
+      assert.equal(delRes.status, 200);
+      const delJson = (await delRes.json()) as { deleted: boolean; assetId: string; reparentedChildren: number };
+      assert.deepEqual(delJson, { deleted: true, assetId: v2.id, reparentedChildren: 1 });
+
+      const missingFileRes = await fetch(`${server.baseUrl}/api/assets/${v2.id}/file`, {
+        headers: { Authorization: `Bearer ${server.token}` },
+      });
+      assert.equal(missingFileRes.status, 404);
+
+      const listRes = await fetch(`${server.baseUrl}/api/projects/${project.id}/assets`, {
+        headers: { Authorization: `Bearer ${server.token}` },
+      });
+      assert.equal(listRes.status, 200);
+      const listJson = (await listRes.json()) as {
+        assets: Array<{ id: string; parentAssetId: string | null; sha256: string }>;
+      };
+      assert.equal(listJson.assets.length, 2);
+      assert.equal(listJson.assets[0]?.id, v1.id);
+      assert.equal(listJson.assets[0]?.sha256, v1.sha256);
+      assert.equal(listJson.assets[1]?.id, v3.id);
+      assert.equal(listJson.assets[1]?.parentAssetId, v1.id);
+
+      const delMissing = await fetch(`${server.baseUrl}/api/assets/missing-asset-id`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${server.token}` },
+      });
+      assert.equal(delMissing.status, 404);
+    } finally {
+      await server.close();
+      store.close();
+    }
+  });
 });

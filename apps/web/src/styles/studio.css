@@ -245,6 +245,23 @@ button:disabled {
   color: #fca5a5;
 }
 
+.btn-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(239, 68, 68, 0.75);
+  color: #fecaca;
+}
+
+.btn-danger-solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -420,18 +437,47 @@ button:disabled {
 
 .history-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--bg-input);
 }
 
+.history-item:hover {
+  border-color: var(--border-strong);
+}
+
 .history-item-active {
   border-color: var(--accent);
   background: rgba(59, 130, 246, 0.14);
+}
+
+.history-item-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.history-item-select:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.history-item-delete {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  font-size: 0.7rem;
+  line-height: 1.2;
 }
 
 /* Status Bar Inferior */
@@ -468,6 +514,40 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.modal-header-danger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fecaca;
+}
+
+.modal-item-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.modal-item-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  background: #070a10;
+}
+
+.modal-item-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .prompt-pre {

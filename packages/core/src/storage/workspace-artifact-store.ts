@@ -6,6 +6,7 @@ import {
   isSupportedImageMime,
   type AssetOriginKind,
   type AssetRecord,
+  type DeleteAssetResult,
   type DeterministicAdjustmentParams,
   type IArtifactStore,
   type ImageMimeType,
@@ -297,6 +298,45 @@ export class WorkspaceArtifactStore implements IArtifactStore {
       .prepare('SELECT * FROM assets WHERE project_id = ? ORDER BY created_at ASC, rowid ASC;')
       .all(projectId) as SqlRow[];
     return rows.map(mapAssetRow);
+  }
+
+  /**
+   * Remove um asset do projeto re-parentando filhos diretos (preservando FK e linhagem)
+   * e removendo o arquivo confinado do workspace após o commit da transação.
+   */
+  async deleteAsset(assetId: string): Promise<DeleteAssetResult> {
+    const asset = await this.getAsset(assetId);
+    if (!asset) {
+      throw new StudioError('STORAGE_NOT_FOUND', `Asset not found: ${assetId}`, { assetId });
+    }
+
+    const absPath = this.resolveWorkspacePath(asset.relPath);
+    let reparentedChildren = 0;
+
+    this.db.transaction(() => {
+      const reparentRes = this.db.connection
+        .prepare('UPDATE assets SET parent_asset_id = ? WHERE parent_asset_id = ?;')
+        .run(asset.parentAssetId, asset.id);
+      reparentedChildren = Number(reparentRes.changes);
+
+      this.db.connection.prepare('DELETE FROM assets WHERE id = ?;').run(asset.id);
+      this.db.connection
+        .prepare('UPDATE projects SET updated_at = ? WHERE id = ?;')
+        .run(new Date().toISOString(), asset.projectId);
+    });
+
+    let removedFilePath: string | null = null;
+    if (fs.existsSync(absPath)) {
+      fs.rmSync(absPath, { force: true });
+      removedFilePath = absPath;
+    }
+
+    return {
+      deleted: true,
+      assetId: asset.id,
+      reparentedChildren,
+      removedFilePath,
+    };
   }
 
   /**

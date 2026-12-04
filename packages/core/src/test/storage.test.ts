@@ -248,4 +248,88 @@ describe('@nando/core storage: SqliteDatabase & WorkspaceArtifactStore', () => {
       store.close();
     }
   });
+
+  it('deletes assets cleanly, removes confined files on disk, and reparents derived children', async () => {
+    const dir = createTempDir();
+    const store = new WorkspaceArtifactStore(dir);
+
+    try {
+      const project = await store.createProject('Exclusao Linhagem');
+      const v1Path = path.join(dir, project.workspaceRelDir, 'originals', 'v1.png');
+      const v2Path = path.join(dir, project.workspaceRelDir, 'derived', 'v2.png');
+      const v3Path = path.join(dir, project.workspaceRelDir, 'derived', 'v3.png');
+      fs.writeFileSync(v1Path, Buffer.from('v1-bytes'));
+      fs.writeFileSync(v2Path, Buffer.from('v2-bytes'));
+      fs.writeFileSync(v3Path, Buffer.from('v3-bytes'));
+
+      const v1 = await store.saveAsset({
+        projectId: project.id,
+        parentAssetId: null,
+        originKind: 'imported',
+        relPath: `${project.workspaceRelDir}/originals/v1.png`,
+        mime: 'image/png',
+        bytes: 8,
+        sha256: '1'.repeat(64),
+        width: 100,
+        height: 100,
+      });
+
+      const v2 = await store.saveAsset({
+        projectId: project.id,
+        parentAssetId: v1.id,
+        originKind: 'deterministic_edit',
+        relPath: `${project.workspaceRelDir}/derived/v2.png`,
+        mime: 'image/png',
+        bytes: 8,
+        sha256: '2'.repeat(64),
+        width: 100,
+        height: 100,
+      });
+
+      const v3 = await store.saveAsset({
+        projectId: project.id,
+        parentAssetId: v2.id,
+        originKind: 'ai_edited',
+        relPath: `${project.workspaceRelDir}/derived/v3.png`,
+        mime: 'image/png',
+        bytes: 8,
+        sha256: '3'.repeat(64),
+        width: 100,
+        height: 100,
+      });
+
+      const delMid = await store.deleteAsset(v2.id);
+      assert.equal(delMid.deleted, true);
+      assert.equal(delMid.assetId, v2.id);
+      assert.equal(delMid.reparentedChildren, 1);
+      assert.equal(fs.existsSync(v2Path), false);
+      assert.equal(fs.existsSync(v1Path), true);
+      assert.equal(fs.existsSync(v3Path), true);
+
+      const reloadedV3 = await store.getAsset(v3.id);
+      assert.equal(reloadedV3?.parentAssetId, v1.id);
+      const lineage = await store.getAssetLineage(v3.id);
+      assert.deepEqual(
+        lineage.map((a) => a.id),
+        [v1.id, v3.id],
+      );
+
+      const delLeaf = await store.deleteAsset(v3.id);
+      assert.equal(delLeaf.reparentedChildren, 0);
+      assert.equal(fs.existsSync(v3Path), false);
+
+      const remaining = await store.listAssets(project.id);
+      assert.deepEqual(
+        remaining.map((a) => a.id),
+        [v1.id],
+      );
+
+      await assert.rejects(
+        () => store.deleteAsset('inexistente'),
+        (err: unknown) => isStudioError(err) && err.code === 'STORAGE_NOT_FOUND',
+      );
+    } finally {
+      store.close();
+    }
+  });
 });

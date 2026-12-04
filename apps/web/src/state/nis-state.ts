@@ -1,4 +1,5 @@
 import type {
+  AssetOriginKind,
   PhotographicParams,
   PreservationProtocol,
   StudioCommandDefinition,
@@ -29,6 +30,19 @@ export function getIntensityLabelPt(intensity: number): 'Sutil' | 'Equilibrada' 
   if (intensity <= 33) return 'Sutil';
   if (intensity <= 66) return 'Equilibrada';
   return 'Intensa';
+}
+
+export function formatAssetOriginLabelPt(originKind: AssetOriginKind): string {
+  switch (originKind) {
+    case 'imported':
+      return 'Original importado';
+    case 'ai_generated':
+      return 'Gerado por IA';
+    case 'ai_edited':
+      return 'Edição IA';
+    case 'deterministic_edit':
+      return 'Ajuste local';
+  }
 }
 
 export interface ClientToggleResult {
@@ -148,5 +162,60 @@ export function redoSelection(state: SelectionHistoryState): {
   return {
     state: { ...state, index: nextIndex },
     assetId: state.entries[nextIndex] ?? null,
+  };
+}
+
+/**
+ * Remove ocorrências de um asset excluído do histórico de seleção (Undo/Redo),
+ * colapsando entradas adjacentes duplicadas e preservando ou fallbackando a seleção ativa.
+ */
+export function removeAssetFromSelectionHistory(
+  state: SelectionHistoryState,
+  removedAssetId: string,
+  fallbackAssetId = '',
+): SelectionHistoryState {
+  const currentSelected = state.index >= 0 ? (state.entries[state.index] ?? '') : '';
+  const filtered: string[] = [];
+  let remappedCurrentIndex = -1;
+
+  for (let i = 0; i < state.entries.length; i += 1) {
+    const id = state.entries[i]!;
+    if (id === removedAssetId) continue;
+
+    if (filtered.length === 0 || filtered[filtered.length - 1] !== id) {
+      filtered.push(id);
+    }
+    if (i === state.index) {
+      remappedCurrentIndex = filtered.length - 1;
+    }
+  }
+
+  if (currentSelected && currentSelected !== removedAssetId && remappedCurrentIndex >= 0) {
+    return {
+      entries: filtered,
+      index: remappedCurrentIndex,
+    };
+  }
+
+  if (fallbackAssetId) {
+    if (filtered.length === 0) {
+      return { entries: [fallbackAssetId], index: 0 };
+    }
+    if (filtered[filtered.length - 1] === fallbackAssetId) {
+      return { entries: filtered, index: filtered.length - 1 };
+    }
+    return {
+      entries: [...filtered, fallbackAssetId],
+      index: filtered.length,
+    };
+  }
+
+  if (filtered.length === 0) {
+    return { entries: [], index: -1 };
+  }
+
+  return {
+    entries: filtered,
+    index: Math.min(Math.max(state.index, 0), filtered.length - 1),
   };
 }

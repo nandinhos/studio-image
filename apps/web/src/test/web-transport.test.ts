@@ -72,4 +72,30 @@ describe('@nando/web: WebHttpTransport & token scrubbing', () => {
       (err: unknown) => isStudioError(err) && err.code === 'SECURITY_ORIGINAL_OVERWRITE',
     );
   });
+
+  it('sends DELETE /api/assets/:id with Bearer authorization header', async () => {
+    let capturedMethod = '';
+    let capturedUrl = '';
+    let capturedAuth = '';
+    const transport = new WebHttpTransport({
+      baseUrl: 'http://127.0.0.1:4321',
+      token: '0123456789abcdef0123456789abcdef',
+      fetchImpl: async (input, init) => {
+        capturedUrl = typeof input === 'string' ? input : input.toString();
+        capturedMethod = init?.method ?? 'GET';
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        capturedAuth = headers.Authorization ?? '';
+        return new Response(
+          JSON.stringify({ deleted: true, assetId: 'asset-1', reparentedChildren: 1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+
+    const result = await transport.deleteAsset('asset-1');
+    assert.equal(capturedMethod, 'DELETE');
+    assert.equal(capturedUrl, 'http://127.0.0.1:4321/api/assets/asset-1');
+    assert.equal(capturedAuth, 'Bearer 0123456789abcdef0123456789abcdef');
+    assert.deepEqual(result, { deleted: true, assetId: 'asset-1', reparentedChildren: 1 });
+  });
 });

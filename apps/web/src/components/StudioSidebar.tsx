@@ -9,6 +9,7 @@ import type {
   StudioCommandId,
   StudioGroupDefinition,
 } from '@nando/contracts';
+import { formatAssetOriginLabelPt } from '../state/nis-state.js';
 
 export interface StudioSidebarProps {
   readonly activeSection: SidebarSectionId;
@@ -28,6 +29,7 @@ export interface StudioSidebarProps {
   readonly assets: readonly AssetRecord[];
   readonly selectedAsset: AssetRecord | null;
   readonly onSelectAsset: (assetId: string) => void;
+  readonly onRequestDeleteAsset: (asset: AssetRecord, versionNumber: number) => void;
   readonly onImportBase64: (base64: string) => Promise<void>;
   readonly onApplySharp: (assetId: string, params: DeterministicAdjustmentParams) => Promise<void>;
   readonly onExportAsset: (assetId: string, filename: string) => Promise<string>;
@@ -372,23 +374,40 @@ export function StudioSidebar(props: StudioSidebarProps) {
 
             <div className="section-block">
               <h3 className="section-title">Histórico de Renderizações ({props.assets.length})</h3>
-              <div className="history-list">
-                {props.assets.map((asset, idx) => (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    className={`history-item ${props.selectedAsset?.id === asset.id ? 'history-item-active' : ''}`}
-                    onClick={() => props.onSelectAsset(asset.id)}
-                  >
-                    <strong>
-                      v{idx + 1} • {asset.originKind}
-                    </strong>
-                    <span className="meta-text">
-                      {asset.width}×{asset.height} • {asset.mime}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {props.assets.length === 0 ? (
+                <span className="meta-text">Nenhuma edição neste projeto ainda.</span>
+              ) : (
+                <div className="history-list">
+                  {props.assets.map((asset, idx) => (
+                    <div
+                      key={asset.id}
+                      className={`history-item ${props.selectedAsset?.id === asset.id ? 'history-item-active' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="history-item-select"
+                        onClick={() => props.onSelectAsset(asset.id)}
+                      >
+                        <strong>
+                          v{idx + 1} • {formatAssetOriginLabelPt(asset.originKind)}
+                        </strong>
+                        <span className="meta-text">
+                          {asset.width}×{asset.height} • {asset.mime}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-danger history-item-delete"
+                        aria-label={`Excluir versão v${idx + 1}`}
+                        title="Excluir edição"
+                        onClick={() => props.onRequestDeleteAsset(asset, idx + 1)}
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </>
         )}

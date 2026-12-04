@@ -44,6 +44,13 @@ export interface SaveAssetInput {
   readonly deterministicParams?: DeterministicAdjustmentParams | null;
 }
 
+export interface DeleteAssetResult {
+  readonly deleted: boolean;
+  readonly assetId: string;
+  readonly reparentedChildren: number;
+  readonly removedFilePath: string | null;
+}
+
 /** Contrato de persistência local (SQLite + Workspace FS). */
 export interface IArtifactStore {
   createProject(name: string): Promise<ProjectRecord>;
@@ -52,4 +59,5 @@ export interface IArtifactStore {
   saveAsset(input: SaveAssetInput): Promise<AssetRecord>;
   getAsset(assetId: string): Promise<AssetRecord | null>;
   listAssets(projectId: string): Promise<readonly AssetRecord[]>;
+  deleteAsset?(assetId: string): Promise<DeleteAssetResult>;
 }
