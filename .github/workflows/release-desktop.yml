@@ -44,6 +44,9 @@ jobs:
       - name: Run full verification (build + typecheck + tests)
         run: npm run verify
 
+      - name: Smoke test sidecar bundle boot and /health
+        run: node scripts/test-sidecar-bundle.mjs
+
       - name: Bundle Node 24 sidecar & Sharp native binaries
         run: node scripts/bundle-sidecar.mjs
 

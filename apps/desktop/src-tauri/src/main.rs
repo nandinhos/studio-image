@@ -355,7 +355,10 @@ async fn save_exported_file(
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("export");
-        let tmp_path = parent.join(format!(".{base_name}.tmp-{}", std::process::id()));
+        static EXPORT_TMP_COUNTER: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        let seq = EXPORT_TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp_path = parent.join(format!(".{base_name}.tmp-{}-{seq}", std::process::id()));
 
         std::fs::write(&tmp_path, &bytes)
             .map_err(|_| "Unable to write exported file.".to_string())?;
