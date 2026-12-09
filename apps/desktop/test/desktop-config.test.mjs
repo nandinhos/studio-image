@@ -23,6 +23,6 @@ describe('@nando/desktop: Tauri v2 security & bundle config', () => {
       fs.readFileSync(path.join(TAURI_DIR, 'capabilities', 'default.json'), 'utf8'),
     );
     assert.deepEqual(cap.windows, ['main']);
-    assert.deepEqual(cap.permissions, ['core:default']);
+    assert.deepEqual(cap.permissions, ['core:default', 'dialog:default']);
   });
 });

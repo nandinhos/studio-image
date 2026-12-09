@@ -1,11 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use base64::Engine;
+use serde::Serialize;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use serde::Serialize;
 use tauri::{Manager, RunEvent};
+use tauri_plugin_dialog::DialogExt;
+
+const KEYRING_SERVICE: &str = "dev.nando.imagestudio";
+const ALLOWED_SECRET_KEY: &str = "gemini_api_key";
+const MAX_PICK_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+const MAX_EXPORT_FILE_BYTES: usize = 35 * 1024 * 1024;
 
 #[derive(Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +32,13 @@ struct DesktopInfo {
     platform: String,
     arch: String,
     app_version: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickedImagePayload {
+    file_name: String,
+    data_base64: String,
 }
 
 struct ManagedSidecar {
@@ -94,6 +108,64 @@ fn validate_external_https_url(raw: &str) -> Result<String, String> {
         return Err("URL contains invalid whitespace or control characters.".to_string());
     }
     Ok(trimmed.to_string())
+}
+
+fn validate_secret_key(key: &str) -> Result<&str, String> {
+    if key == ALLOWED_SECRET_KEY {
+        Ok(ALLOWED_SECRET_KEY)
+    } else {
+        Err("Unsupported secret key.".to_string())
+    }
+}
+
+fn validate_secret_value(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.len() < 10 || trimmed.len() > 512 {
+        return Err("Secret value must be between 10 and 512 characters.".to_string());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("Secret value contains invalid control characters.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn decode_bounded_base64(raw: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Base64 payload cannot be empty.".to_string());
+    }
+
+    let payload = if trimmed.starts_with("data:") {
+        match trimmed.find(";base64,") {
+            Some(idx) => &trimmed[idx + ";base64,".len()..],
+            None => return Err("Invalid data URL base64 prefix.".to_string()),
+        }
+    } else {
+        trimmed
+    };
+
+    if payload.is_empty() {
+        return Err("Base64 payload cannot be empty.".to_string());
+    }
+
+    let estimated_max = (payload.len() / 4).saturating_mul(3);
+    if estimated_max > max_bytes.saturating_add(3) {
+        return Err(format!(
+            "Base64 payload exceeds maximum allowed size of {max_bytes} bytes."
+        ));
+    }
+
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|_| "Invalid base64 payload.".to_string())?;
+
+    if decoded.len() > max_bytes {
+        return Err(format!(
+            "Decoded payload exceeds maximum allowed size of {max_bytes} bytes."
+        ));
+    }
+
+    Ok(decoded)
 }
 
 fn resolve_sidecar_binary_and_entry(app: &tauri::App) -> Result<(PathBuf, PathBuf), String> {
@@ -174,6 +246,131 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn secret_set(key: String, value: String) -> Result<(), String> {
+    let safe_key = validate_secret_key(&key)?;
+    let safe_value = validate_secret_value(&value)?;
+    let entry = keyring::Entry::new(KEYRING_SERVICE, safe_key)
+        .map_err(|_| "Unable to access system keyring.".to_string())?;
+    entry
+        .set_password(&safe_value)
+        .map_err(|_| "Unable to store secret in system keyring.".to_string())
+}
+
+#[tauri::command]
+fn secret_delete(key: String) -> Result<(), String> {
+    let safe_key = validate_secret_key(&key)?;
+    let entry = keyring::Entry::new(KEYRING_SERVICE, safe_key)
+        .map_err(|_| "Unable to access system keyring.".to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Unable to delete secret from system keyring.".to_string()),
+    }
+}
+
+#[tauri::command]
+fn secret_has(key: String) -> Result<bool, String> {
+    let safe_key = validate_secret_key(&key)?;
+    let entry = keyring::Entry::new(KEYRING_SERVICE, safe_key)
+        .map_err(|_| "Unable to access system keyring.".to_string())?;
+    match entry.get_password() {
+        Ok(secret) => Ok(!secret.trim().is_empty()),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(_) => Err("Unable to read secret status from system keyring.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn pick_image_file(app: tauri::AppHandle) -> Result<Option<PickedImagePayload>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let selected = app
+            .dialog()
+            .file()
+            .add_filter("Images", &["png", "jpg", "jpeg", "webp"])
+            .blocking_pick_file();
+
+        let Some(file_path) = selected else {
+            return Ok(None);
+        };
+
+        let path = file_path
+            .into_path()
+            .map_err(|_| "Selected file path is not accessible on local filesystem.".to_string())?;
+
+        let metadata = std::fs::metadata(&path)
+            .map_err(|_| "Unable to inspect selected image file.".to_string())?;
+        if metadata.len() as usize > MAX_PICK_IMAGE_BYTES {
+            return Err("Selected image exceeds maximum allowed size of 25 MiB.".to_string());
+        }
+
+        let bytes = std::fs::read(&path)
+            .map_err(|_| "Unable to read selected image file.".to_string())?;
+        if bytes.len() > MAX_PICK_IMAGE_BYTES {
+            return Err("Selected image exceeds maximum allowed size of 25 MiB.".to_string());
+        }
+
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("image")
+            .to_string();
+
+        let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok(Some(PickedImagePayload {
+            file_name,
+            data_base64,
+        }))
+    })
+    .await
+    .map_err(|_| "Failed to complete image picker task.".to_string())?
+}
+
+#[tauri::command]
+async fn save_exported_file(
+    app: tauri::AppHandle,
+    default_name: String,
+    data_base64: String,
+) -> Result<Option<String>, String> {
+    let bytes = decode_bounded_base64(&data_base64, MAX_EXPORT_FILE_BYTES)?;
+    let sanitized_default = default_name.trim().to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app.dialog().file();
+        if !sanitized_default.is_empty() {
+            dialog = dialog.set_file_name(&sanitized_default);
+        }
+
+        let Some(file_path) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+
+        let dest_path = file_path
+            .into_path()
+            .map_err(|_| "Selected export path is not accessible on local filesystem.".to_string())?;
+
+        let parent = dest_path
+            .parent()
+            .ok_or_else(|| "Selected export path has no parent directory.".to_string())?;
+        let base_name = dest_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("export");
+        let tmp_path = parent.join(format!(".{base_name}.tmp-{}", std::process::id()));
+
+        std::fs::write(&tmp_path, &bytes)
+            .map_err(|_| "Unable to write exported file.".to_string())?;
+
+        if std::fs::rename(&tmp_path, &dest_path).is_err() {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err("Unable to finalize exported file.".to_string());
+        }
+
+        Ok(Some(dest_path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|_| "Failed to complete export save task.".to_string())?
+}
+
 fn main() {
     let state = Arc::new(Mutex::new(SidecarState::default()));
     let managed = ManagedSidecar {
@@ -182,11 +379,17 @@ fn main() {
     };
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(managed)
         .invoke_handler(tauri::generate_handler![
             get_sidecar_status,
             get_desktop_info,
-            open_external_url
+            open_external_url,
+            secret_set,
+            secret_delete,
+            secret_has,
+            pick_image_file,
+            save_exported_file
         ])
         .setup(|app| {
             let workspace_dir = app
@@ -221,6 +424,14 @@ fn main() {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+
+            if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, ALLOWED_SECRET_KEY) {
+                if let Ok(secret) = entry.get_password() {
+                    if let Ok(clean_secret) = validate_secret_value(&secret) {
+                        cmd.env("NANDO_GEMINI_API_KEY", clean_secret);
+                    }
+                }
+            }
 
             match cmd.spawn() {
                 Ok(mut child) => {
@@ -332,5 +543,45 @@ mod tests {
         assert!(!is_non_fatal_sidecar_stderr_line(
             "Error: Cannot find module '@nando/core'"
         ));
+    }
+
+    #[test]
+    fn enforces_strict_secret_key_whitelist() {
+        assert_eq!(validate_secret_key("gemini_api_key"), Ok("gemini_api_key"));
+        assert!(validate_secret_key("openai_api_key").is_err());
+        assert!(validate_secret_key("codex_api_key").is_err());
+        assert!(validate_secret_key("").is_err());
+        assert!(validate_secret_key(" gemini_api_key ").is_err());
+    }
+
+    #[test]
+    fn validates_secret_value_bounds_and_control_chars() {
+        assert_eq!(
+            validate_secret_value("  AIzaSyA1234567890  "),
+            Ok("AIzaSyA1234567890".to_string())
+        );
+        assert!(validate_secret_value("").is_err());
+        assert!(validate_secret_value("   ").is_err());
+        assert!(validate_secret_value("short9999").is_err());
+        assert!(validate_secret_value(&"a".repeat(513)).is_err());
+        assert!(validate_secret_value("valid_prefix\ninjection").is_err());
+        assert!(validate_secret_value("valid_prefix\0null").is_err());
+    }
+
+    #[test]
+    fn decodes_bounded_base64_and_rejects_oversized_or_invalid() {
+        let raw = base64::engine::general_purpose::STANDARD.encode(b"hello-world");
+        assert_eq!(decode_bounded_base64(&raw, 64), Ok(b"hello-world".to_vec()));
+
+        let data_url = format!("data:image/png;base64,{raw}");
+        assert_eq!(
+            decode_bounded_base64(&data_url, 64),
+            Ok(b"hello-world".to_vec())
+        );
+
+        assert!(decode_bounded_base64(&raw, 5).is_err());
+        assert!(decode_bounded_base64("!!!not-base64!!!", 64).is_err());
+        assert!(decode_bounded_base64("data:image/png,missing-base64-marker", 64).is_err());
+        assert!(decode_bounded_base64("", 64).is_err());
     }
 }

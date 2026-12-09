@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissões mínimas para Nando Image Studio Desktop",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default"]
 }
