@@ -23,7 +23,14 @@ export type StudioSseEvent =
   | { readonly type: 'job.completed'; readonly jobId: string; readonly asset: AssetRecord; readonly timestamp: string }
   | { readonly type: 'job.failed'; readonly jobId: string; readonly errorCode: string; readonly message: string; readonly timestamp: string }
   | { readonly type: 'job.cancelled'; readonly jobId: string; readonly timestamp: string }
-  | { readonly type: 'account.rateLimits.updated'; readonly rateLimits: RateLimitSummary; readonly timestamp: string };
+  | { readonly type: 'account.rateLimits.updated'; readonly rateLimits: RateLimitSummary; readonly timestamp: string }
+  | {
+      readonly type: 'provider.auth.updated';
+      readonly providerId: string;
+      readonly installed: boolean;
+      readonly account: AccountStatus;
+      readonly timestamp: string;
+    };
 
 export interface TransportEndpointConfig {
   readonly baseUrl: string;

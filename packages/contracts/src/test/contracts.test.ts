@@ -6,6 +6,10 @@ import {
   isSupportedImageMime,
   validateDeterministicParams,
   validatePromptText,
+  type IImageProviderAdapter,
+  type ProviderAuthActionResult,
+  type ProviderAuthStartInput,
+  type StudioSseEvent,
 } from '../index.js';
 
 describe('@nando/contracts validation', () => {
@@ -54,5 +58,56 @@ describe('@nando/contracts validation', () => {
       () => validateDeterministicParams({ textOverlay: { text: 'x'.repeat(201) } }),
       (err: unknown) => isStudioError(err) && err.code === 'VALIDATION_ERROR',
     );
+  });
+
+  it('supports provider auth contracts and provider.auth.updated SSE event', async () => {
+    const startInput: ProviderAuthStartInput = { apiKey: 'test-key' };
+    const authResult: ProviderAuthActionResult = {
+      providerId: 'openai-codex',
+      installed: true,
+      account: {
+        authenticated: true,
+        authMode: 'byok_api_key',
+        planType: null,
+        rateLimits: null,
+      },
+      authUrl: null,
+      message: 'Authenticated',
+    };
+
+    const event: StudioSseEvent = {
+      type: 'provider.auth.updated',
+      providerId: authResult.providerId,
+      installed: authResult.installed,
+      account: authResult.account,
+      timestamp: '2026-12-09T05:25:00.000Z',
+    };
+
+    const adapterWithAuth: Pick<IImageProviderAdapter, 'providerId' | 'isInstalled' | 'startAuth' | 'logout'> = {
+      providerId: 'openai-codex',
+      isInstalled: async () => true,
+      startAuth: async (input?: ProviderAuthStartInput) => ({
+        ...authResult,
+        message: input?.apiKey ? 'API key saved' : 'OAuth started',
+      }),
+      logout: async () => ({
+        ...authResult,
+        account: {
+          authenticated: false,
+          authMode: 'unauthenticated',
+          planType: null,
+          rateLimits: null,
+        },
+        message: 'Logged out',
+      }),
+    };
+
+    assert.equal(event.type, 'provider.auth.updated');
+    assert.equal(event.providerId, 'openai-codex');
+    assert.equal(event.installed, true);
+    assert.equal(event.account.authenticated, true);
+    assert.equal(await adapterWithAuth.isInstalled?.(), true);
+    assert.equal((await adapterWithAuth.startAuth?.(startInput))?.message, 'API key saved');
+    assert.equal((await adapterWithAuth.logout?.())?.account.authenticated, false);
   });
 });

@@ -66,11 +66,26 @@ export interface ProviderProgressEvent {
   readonly timestamp: string;
 }
 
+export interface ProviderAuthStartInput {
+  readonly apiKey?: string;
+}
+
+export interface ProviderAuthActionResult {
+  readonly providerId: string;
+  readonly installed: boolean;
+  readonly account: AccountStatus;
+  readonly authUrl?: string | null;
+  readonly message: string;
+}
+
 /** Contrato agnóstico de provedor de geração/edição assistida por IA. */
 export interface IImageProviderAdapter {
   readonly providerId: string;
   getCapabilities(): Promise<ProviderCapabilities>;
   getAccountStatus(): Promise<AccountStatus>;
+  isInstalled?(): Promise<boolean>;
+  startAuth?(input?: ProviderAuthStartInput): Promise<ProviderAuthActionResult>;
+  logout?(): Promise<ProviderAuthActionResult>;
   listModels(): Promise<readonly ProviderModelInfo[]>;
   generate(
     request: ImageGenerationRequest,
