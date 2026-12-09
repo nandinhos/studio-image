@@ -15,6 +15,7 @@ export interface RegisteredProviderEntry {
 export interface ProviderSummary {
   readonly id: string;
   readonly displayName: string;
+  readonly installed: boolean;
   readonly capabilities: ProviderCapabilities;
   readonly account: AccountStatus;
   readonly models: readonly ProviderModelInfo[];
@@ -78,6 +79,30 @@ export class ProviderRegistry {
   async listSummaries(): Promise<readonly ProviderSummary[]> {
     const summaries: ProviderSummary[] = [];
     for (const entry of this.entries.values()) {
+      const installed = entry.adapter.isInstalled ? await entry.adapter.isInstalled() : true;
+      if (!installed) {
+        summaries.push({
+          id: entry.id,
+          displayName: entry.displayName,
+          installed: false,
+          capabilities: {
+            providerId: entry.id,
+            imageGeneration: false,
+            imageEditing: false,
+            streamingProgress: false,
+            supportsCancel: false,
+          },
+          account: {
+            authenticated: false,
+            authMode: 'unauthenticated',
+            planType: null,
+            rateLimits: null,
+          },
+          models: [],
+        });
+        continue;
+      }
+
       const [capabilities, account, models] = await Promise.all([
         entry.adapter.getCapabilities(),
         entry.adapter.getAccountStatus(),
@@ -86,6 +111,7 @@ export class ProviderRegistry {
       summaries.push({
         id: entry.id,
         displayName: entry.displayName,
+        installed: true,
         capabilities,
         account,
         models,

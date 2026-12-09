@@ -11,6 +11,8 @@ import {
   type ImageEditRequest,
   type ImageGenerationRequest,
   type ImageMimeType,
+  type ProviderAuthActionResult,
+  type ProviderAuthStartInput,
   type ProviderCapabilities,
   type ProviderModelInfo,
   type ProviderProgressEvent,
@@ -134,12 +136,63 @@ export class GeminiImageProviderAdapter implements IImageProviderAdapter {
   private readonly defaultModel: string;
   private readonly defaultTimeoutMs: number;
   private readonly clientFactory: (apiKey: string) => GeminiGenerateClient;
+  private runtimeApiKey: string | null = null;
+  private loggedOutExplicitly = false;
 
   constructor(options: GeminiImageProviderOptions = {}) {
     this.getApiKey = options.getApiKey ?? (() => null);
     this.defaultModel = options.defaultModel ?? DEFAULT_GEMINI_IMAGE_MODEL;
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
     this.clientFactory = options.clientFactory ?? createDefaultGeminiClient;
+  }
+
+  setApiKey(key: string | null): void {
+    if (typeof key !== 'string' || key.trim().length === 0) {
+      this.runtimeApiKey = null;
+      this.loggedOutExplicitly = true;
+      return;
+    }
+    this.runtimeApiKey = key.trim();
+    this.loggedOutExplicitly = false;
+  }
+
+  async isInstalled(): Promise<boolean> {
+    return true;
+  }
+
+  async startAuth(input?: ProviderAuthStartInput): Promise<ProviderAuthActionResult> {
+    const raw = input?.apiKey;
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (trimmed.length < 10 || /[\r\n]/.test(trimmed)) {
+      throw new StudioError(
+        'VALIDATION_ERROR',
+        'Google Gemini API key must be at least 10 characters long.',
+      );
+    }
+
+    this.setApiKey(trimmed);
+    const account = await this.getAccountStatus();
+
+    return {
+      providerId: this.providerId,
+      installed: true,
+      account,
+      authUrl: null,
+      message: 'Google Gemini API key configured in memory.',
+    };
+  }
+
+  async logout(): Promise<ProviderAuthActionResult> {
+    this.setApiKey(null);
+    const account = await this.getAccountStatus();
+
+    return {
+      providerId: this.providerId,
+      installed: true,
+      account,
+      authUrl: null,
+      message: 'Google Gemini credentials cleared from memory.',
+    };
   }
 
   async getCapabilities(): Promise<ProviderCapabilities> {
@@ -264,6 +317,12 @@ export class GeminiImageProviderAdapter implements IImageProviderAdapter {
   }
 
   private resolveExplicitApiKey(): string | null {
+    if (this.runtimeApiKey !== null) {
+      return this.runtimeApiKey;
+    }
+    if (this.loggedOutExplicitly) {
+      return null;
+    }
     const raw = this.getApiKey();
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();

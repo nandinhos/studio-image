@@ -157,4 +157,59 @@ describe('@nando/provider-gemini: GeminiImageProviderAdapter', () => {
       (err: unknown) => isStudioError(err) && err.code === 'JOB_CANCELLED',
     );
   });
+
+  it('supports isInstalled(), startAuth(), logout() in memory without echoing apiKey and blocks generate() post-logout', async () => {
+    const dir = createTempDir();
+    const envSecret = 'AIzaEnvFallbackKeyForTestOnly123';
+    const runtimeSecret = 'AIzaRuntimeSecretKeyForTestOnly999';
+
+    const adapter = new GeminiImageProviderAdapter({
+      getApiKey: () => envSecret,
+      clientFactory: () => ({
+        async generateContent() {
+          return { data: SAMPLE_PNG_BASE64 };
+        },
+      }),
+    });
+
+    assert.equal(await adapter.isInstalled(), true);
+    assert.equal((await adapter.getAccountStatus()).authenticated, true);
+
+    // Rejects short/missing key without echoing
+    await assert.rejects(
+      () => adapter.startAuth({ apiKey: 'short' }),
+      (err: unknown) => isStudioError(err) && err.code === 'VALIDATION_ERROR',
+    );
+
+    // startAuth stores in memory and never echoes apiKey
+    const authResult = await adapter.startAuth({ apiKey: runtimeSecret });
+    assert.equal(authResult.providerId, 'google-gemini');
+    assert.equal(authResult.installed, true);
+    assert.equal(authResult.account.authenticated, true);
+    assert.equal(authResult.account.authMode, 'byok_api_key');
+    assert.equal(JSON.stringify(authResult).includes(runtimeSecret), false);
+    assert.equal(JSON.stringify(authResult).includes(envSecret), false);
+
+    // logout clears memory and disables env fallback for the session
+    const logoutResult = await adapter.logout();
+    assert.equal(logoutResult.providerId, 'google-gemini');
+    assert.equal(logoutResult.installed, true);
+    assert.equal(logoutResult.account.authenticated, false);
+    assert.equal(logoutResult.account.authMode, 'unauthenticated');
+
+    const statusAfterLogout = await adapter.getAccountStatus();
+    assert.equal(statusAfterLogout.authenticated, false);
+    assert.equal(statusAfterLogout.authMode, 'unauthenticated');
+
+    // generate() must be blocked after logout even though env getter still returns a key
+    await assert.rejects(
+      () =>
+        adapter.generate(
+          { jobId: 'g-post-logout', prompt: 'minimal studio sphere', workspaceDir: dir },
+          () => {},
+          new AbortController().signal,
+        ),
+      (err: unknown) => isStudioError(err) && err.code === 'AUTH_REQUIRED',
+    );
+  });
 });

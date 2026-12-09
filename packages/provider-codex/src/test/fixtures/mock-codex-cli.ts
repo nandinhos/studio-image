@@ -10,6 +10,11 @@ const mockCodexHome = process.env.MOCK_CODEX_HOME ?? '/tmp/mock-codex-home';
 
 const args = process.argv.slice(2);
 
+if (args[0] === '--version') {
+  process.stdout.write('codex-cli 0.172.0-mock\n');
+  process.exit(0);
+}
+
 if (args[0] === 'login' && args[1] === 'status') {
   if (scenario === 'unauthenticated') {
     process.stdout.write('Not logged in\n');
@@ -20,6 +25,24 @@ if (args[0] === 'login' && args[1] === 'status') {
     process.exit(0);
   }
   process.stdout.write('Logged in using ChatGPT\n');
+  process.exit(0);
+}
+
+if (args[0] === 'login') {
+  if (scenario === 'login-fail') {
+    process.stderr.write('Simulated login failure\n');
+    process.exit(1);
+  }
+  process.stdout.write('Open https://auth.openai.com/oauth/mock-session to complete login.\n');
+  process.exit(0);
+}
+
+if (args[0] === 'logout') {
+  if (scenario === 'logout-fail') {
+    process.stderr.write('Simulated logout failure\n');
+    process.exit(1);
+  }
+  process.stdout.write('Successfully logged out.\n');
   process.exit(0);
 }
 

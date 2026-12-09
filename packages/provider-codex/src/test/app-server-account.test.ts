@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CodexAppServerAdapter } from '../index.js';
+import { isStudioError } from '@nando/contracts';
+import { CodexAppServerAdapter, isInstalled } from '../index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_CLI_PATH = path.join(__dirname, 'fixtures', 'mock-codex-cli.js');
@@ -88,6 +89,71 @@ describe('@nando/provider-codex: capabilities, account status & models', () => {
     } finally {
       await apiKeyAdapter.close();
       await unauthAdapter.close();
+    }
+  });
+
+  it('detects installed CLI via --version and returns false on ENOENT without throwing', async () => {
+    const adapter = makeAdapter('happy');
+    const missingAdapter = new CodexAppServerAdapter({
+      clientOptions: {
+        codexBin: '/nonexistent/nando-missing-codex-binary-xyz',
+      },
+    });
+    try {
+      assert.equal(await adapter.isInstalled(), true);
+      assert.equal(await missingAdapter.isInstalled(), false);
+      assert.equal(
+        await isInstalled({ codexBin: '/nonexistent/nando-missing-codex-binary-xyz', timeoutMs: 1_000 }),
+        false,
+      );
+    } finally {
+      await adapter.close();
+      await missingAdapter.close();
+    }
+  });
+
+  it('runs startAuth() capturing https authUrl and validates account status without PII', async () => {
+    const adapter = makeAdapter('happy');
+    try {
+      const result = await adapter.startAuth();
+      assert.equal(result.providerId, 'codex-app-server');
+      assert.equal(result.installed, true);
+      assert.equal(result.authUrl, 'https://auth.openai.com/oauth/mock-session');
+      assert.equal(result.account.authenticated, true);
+      assert.equal(result.account.authMode, 'chatgpt_individual');
+      assert.equal(JSON.stringify(result).includes('secret-user@example.com'), false);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it('rejects startAuth() with PROVIDER_FAILURE when Codex CLI is not installed', async () => {
+    const missingAdapter = new CodexAppServerAdapter({
+      clientOptions: {
+        codexBin: '/nonexistent/nando-missing-codex-binary-xyz',
+      },
+    });
+    try {
+      await assert.rejects(
+        () => missingAdapter.startAuth(),
+        (err: unknown) => isStudioError(err) && err.code === 'PROVIDER_FAILURE',
+      );
+    } finally {
+      await missingAdapter.close();
+    }
+  });
+
+  it('runs logout() closing the RPC client and returning clean result', async () => {
+    const adapter = makeAdapter('unauthenticated');
+    try {
+      const result = await adapter.logout();
+      assert.equal(result.providerId, 'codex-app-server');
+      assert.equal(result.installed, true);
+      assert.equal(result.account.authenticated, false);
+      assert.equal(result.account.authMode, 'unauthenticated');
+      assert.equal(result.authUrl, null);
+    } finally {
+      await adapter.close();
     }
   });
 });

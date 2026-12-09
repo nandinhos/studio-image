@@ -36,6 +36,69 @@ interface PendingRpc {
   readonly reject: (reason: unknown) => void;
 }
 
+export interface CodexCliConfig {
+  readonly codexBin: string;
+  readonly cliPrefixArgs: readonly string[];
+  readonly extraEnv: Record<string, string>;
+  readonly sourceEnv: NodeJS.ProcessEnv;
+}
+
+export interface CodexInstalledCheckOptions {
+  readonly codexBin?: string;
+  readonly cliPrefixArgs?: readonly string[];
+  readonly extraEnv?: Record<string, string>;
+  readonly sourceEnv?: NodeJS.ProcessEnv;
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Verifica se o binário do Codex CLI está instalado via `codex --version` com `shell: false` e env sanitizado.
+ */
+export function isInstalled(options: CodexInstalledCheckOptions = {}): Promise<boolean> {
+  const codexBin = options.codexBin ?? 'codex';
+  const cliPrefixArgs = options.cliPrefixArgs ?? [];
+  const timeoutMs = options.timeoutMs ?? 3_000;
+
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(codexBin, [...cliPrefixArgs, '--version'], {
+        env: buildSanitizedEnv(options.extraEnv ?? {}, options.sourceEnv ?? process.env),
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch {
+      resolve(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+      finish(false);
+    }, timeoutMs);
+
+    child.once('error', () => {
+      finish(false);
+    });
+
+    child.once('close', (code) => {
+      finish(code === 0);
+    });
+  });
+}
+
 const MAX_STDERR_BYTES = 8192;
 
 function mapRpcErrorToStudioError(method: string, error: JsonRpcErrorPayload): StudioError {
@@ -94,6 +157,17 @@ export class CodexAppServerClient {
       name: 'nando-image-studio',
       title: 'Nando Image Studio',
       version: '0.1.0',
+    };
+  }
+
+  get cliConfig(): CodexCliConfig {
+    const appServerIdx = this.codexArgs.indexOf('app-server');
+    const cliPrefixArgs = appServerIdx >= 0 ? this.codexArgs.slice(0, appServerIdx) : this.codexArgs;
+    return {
+      codexBin: this.codexBin,
+      cliPrefixArgs,
+      extraEnv: this.extraEnv,
+      sourceEnv: this.sourceEnv,
     };
   }
 

@@ -2,8 +2,11 @@ export type { IImageProviderAdapter } from '@nando/contracts';
 
 export {
   CodexAppServerClient,
+  isInstalled,
   type CodexAppServerClientOptions,
   type CodexAppServerHandshake,
+  type CodexCliConfig,
+  type CodexInstalledCheckOptions,
 } from './app-server-client.js';
 export {
   CodexAppServerAdapter,

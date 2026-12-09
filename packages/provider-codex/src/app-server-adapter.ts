@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +12,8 @@ import {
   type ImageEditRequest,
   type ImageGenerationRequest,
   type ImageMimeType,
+  type ProviderAuthActionResult,
+  type ProviderAuthStartInput,
   type ProviderCapabilities,
   type ProviderModelInfo,
   type ProviderProgressEvent,
@@ -18,12 +21,14 @@ import {
 } from '@nando/contracts';
 import {
   assertImageMime,
+  buildSanitizedEnv,
   detectImageMimeFromFile,
   resolveConfinedPath,
   sha256File,
 } from '@nando/core';
 import {
   CodexAppServerClient,
+  isInstalled as checkCodexInstalled,
   type CodexAppServerClientOptions,
 } from './app-server-client.js';
 import { mapAccountStatus, mapModelsList, mapRateLimitsSnapshot } from './mappers.js';
@@ -40,6 +45,14 @@ const FORBIDDEN_COMMAND_PATTERN =
   /(scripts\/image_gen\.py|OPENAI_API_KEY|CODEX_API_KEY|api\.openai\.com\/v1\/images)/i;
 
 const DEFAULT_TURN_TIMEOUT_MS = 120_000;
+const DEFAULT_AUTH_TIMEOUT_MS = 120_000;
+const DEFAULT_LOGOUT_TIMEOUT_MS = 15_000;
+const AUTH_URL_PATTERN = /https:\/\/[^\s"'<>]+/i;
+
+function extractAuthUrl(output: string): string | null {
+  const match = AUTH_URL_PATTERN.exec(output);
+  return match ? match[0] : null;
+}
 
 function sanitizeJobId(jobId: string): string {
   const cleaned = jobId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
@@ -100,6 +113,163 @@ export class CodexAppServerAdapter implements IImageProviderAdapter {
     if (this.ownsClient) {
       await this.client.close();
     }
+  }
+
+  async isInstalled(): Promise<boolean> {
+    const cfg = this.client.cliConfig;
+    return checkCodexInstalled({
+      codexBin: cfg.codexBin,
+      cliPrefixArgs: cfg.cliPrefixArgs,
+      extraEnv: cfg.extraEnv,
+      sourceEnv: cfg.sourceEnv,
+      timeoutMs: 3_000,
+    });
+  }
+
+  async startAuth(_input?: ProviderAuthStartInput): Promise<ProviderAuthActionResult> {
+    const installed = await this.isInstalled();
+    if (!installed) {
+      throw new StudioError('PROVIDER_FAILURE', 'Codex CLI is not installed on this machine.');
+    }
+
+    const result = await this.runCliCommand(['login'], DEFAULT_AUTH_TIMEOUT_MS);
+    const authUrl = extractAuthUrl(`${result.stdout}\n${result.stderr}`);
+
+    if (result.code !== 0) {
+      throw new StudioError(
+        'PROVIDER_FAILURE',
+        `Codex login exited with code ${String(result.code)}.`,
+      );
+    }
+
+    await this.close();
+    const account = await this.getAccountStatus();
+
+    return {
+      providerId: this.providerId,
+      installed: true,
+      account,
+      authUrl,
+      message: account.authenticated
+        ? 'Authenticated with ChatGPT via Codex OAuth.'
+        : 'Codex login completed; authentication is pending.',
+    };
+  }
+
+  async logout(): Promise<ProviderAuthActionResult> {
+    const installed = await this.isInstalled();
+    if (!installed) {
+      return {
+        providerId: this.providerId,
+        installed: false,
+        account: {
+          authenticated: false,
+          authMode: 'unauthenticated',
+          planType: null,
+          rateLimits: null,
+        },
+        authUrl: null,
+        message: 'Codex CLI is not installed.',
+      };
+    }
+
+    const result = await this.runCliCommand(['logout'], DEFAULT_LOGOUT_TIMEOUT_MS);
+    if (result.code !== 0) {
+      throw new StudioError(
+        'PROVIDER_FAILURE',
+        `Codex logout exited with code ${String(result.code)}.`,
+      );
+    }
+
+    await this.close();
+
+    let account: AccountStatus;
+    try {
+      account = await this.getAccountStatus();
+    } catch {
+      account = {
+        authenticated: false,
+        authMode: 'unauthenticated',
+        planType: null,
+        rateLimits: null,
+      };
+    }
+
+    return {
+      providerId: this.providerId,
+      installed: true,
+      account,
+      authUrl: null,
+      message: 'Disconnected from ChatGPT (Codex OAuth).',
+    };
+  }
+
+  private runCliCommand(
+    subArgs: readonly string[],
+    timeoutMs: number,
+  ): Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }> {
+    const cfg = this.client.cliConfig;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let stdout = '';
+      let stderr = '';
+
+      let child: ReturnType<typeof spawn>;
+      try {
+        child = spawn(cfg.codexBin, [...cfg.cliPrefixArgs, ...subArgs], {
+          env: buildSanitizedEnv(cfg.extraEnv, cfg.sourceEnv),
+          shell: false,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err: unknown) {
+        reject(
+          new StudioError(
+            'PROVIDER_FAILURE',
+            `Failed to spawn Codex CLI: ${err instanceof Error ? err.message : 'unknown error'}`,
+          ),
+        );
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+        reject(
+          new StudioError(
+            'JOB_TIMEOUT',
+            `Codex CLI "${subArgs.join(' ')}" timed out after ${timeoutMs}ms.`,
+          ),
+        );
+      }, timeoutMs);
+
+      child.stdout?.on('data', (chunk: Buffer) => {
+        stdout = (stdout + chunk.toString('utf8')).slice(-8192);
+      });
+
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr = (stderr + chunk.toString('utf8')).slice(-8192);
+      });
+
+      child.once('error', (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new StudioError('PROVIDER_FAILURE', `Codex CLI process error: ${err.message}`));
+      });
+
+      child.once('close', (code: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr });
+      });
+    });
   }
 
   async getCapabilities(): Promise<ProviderCapabilities> {

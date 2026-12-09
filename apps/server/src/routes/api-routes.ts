@@ -40,6 +40,7 @@ export interface ApiRoutesDependencies {
 }
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const SENSITIVE_SETTING_KEY_PATTERN = /(api[_-]?key|token|secret|password)/i;
 
 function asRecord(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -122,6 +123,63 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
       providers,
       activeProviderId: activeProviderId ?? 'auto',
     };
+  });
+
+  app.post('/api/providers/:id/auth/start', async (request) => {
+    const params = asRecord(request.params);
+    const providerId = readRequiredString(params, 'id');
+    const entry = deps.providerRegistry.get(providerId);
+    if (!entry) {
+      throw new StudioError('STORAGE_NOT_FOUND', `Provider not found: ${providerId}`, { providerId });
+    }
+    if (!entry.adapter.startAuth) {
+      throw new StudioError(
+        'CAPABILITY_UNSUPPORTED',
+        `Provider "${providerId}" does not support authentication actions.`,
+      );
+    }
+
+    const rawBody =
+      request.body !== undefined && request.body !== null ? asRecord(request.body) : {};
+    const apiKey = readOptionalString(rawBody, 'apiKey');
+    const auth = await entry.adapter.startAuth(apiKey !== undefined ? { apiKey } : undefined);
+
+    deps.eventBus.emit({
+      type: 'provider.auth.updated',
+      providerId: auth.providerId,
+      installed: auth.installed,
+      account: auth.account,
+      timestamp: new Date().toISOString(),
+    });
+
+    return { auth };
+  });
+
+  app.post('/api/providers/:id/auth/logout', async (request) => {
+    const params = asRecord(request.params);
+    const providerId = readRequiredString(params, 'id');
+    const entry = deps.providerRegistry.get(providerId);
+    if (!entry) {
+      throw new StudioError('STORAGE_NOT_FOUND', `Provider not found: ${providerId}`, { providerId });
+    }
+    if (!entry.adapter.logout) {
+      throw new StudioError(
+        'CAPABILITY_UNSUPPORTED',
+        `Provider "${providerId}" does not support logout actions.`,
+      );
+    }
+
+    const auth = await entry.adapter.logout();
+
+    deps.eventBus.emit({
+      type: 'provider.auth.updated',
+      providerId: auth.providerId,
+      installed: auth.installed,
+      account: auth.account,
+      timestamp: new Date().toISOString(),
+    });
+
+    return { auth };
   });
 
   app.get('/api/prompt/catalog', async () => {
@@ -213,7 +271,16 @@ export function registerApiRoutes(app: FastifyInstance, deps: ApiRoutesDependenc
 
   app.put('/api/settings', async (request) => {
     const body = asRecord(request.body);
-    for (const [key, value] of Object.entries(body)) {
+    const entries = Object.entries(body);
+    for (const [key] of entries) {
+      if (SENSITIVE_SETTING_KEY_PATTERN.test(key)) {
+        throw new StudioError(
+          'VALIDATION_ERROR',
+          `Sensitive setting key "${key}" is forbidden in /api/settings.`,
+        );
+      }
+    }
+    for (const [key, value] of entries) {
       await deps.store.setSetting(key, value);
     }
     const settings = await deps.store.getAllSettings();
