@@ -31,8 +31,9 @@ export interface StudioSidebarProps {
   readonly onSelectAsset: (assetId: string) => void;
   readonly onRequestDeleteAsset: (asset: AssetRecord, versionNumber: number) => void;
   readonly onImportBase64: (base64: string) => Promise<void>;
+  readonly onPickImageNative?: () => Promise<void>;
   readonly onApplySharp: (assetId: string, params: DeterministicAdjustmentParams) => Promise<void>;
-  readonly onExportAsset: (assetId: string, filename: string) => Promise<string>;
+  readonly onExportAsset: (assetId: string, filename: string) => Promise<string | null>;
 }
 
 const RAIL_SECTIONS: readonly { readonly id: SidebarSectionId; readonly label: string; readonly icon: string }[] = [
@@ -185,6 +186,23 @@ export function StudioSidebar(props: StudioSidebarProps) {
                 PNG, JPEG ou WebP. O original é preservado bit-a-bit (SHA-256).
               </p>
             </label>
+            {props.onPickImageNative && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!props.projectId || busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await props.onPickImageNative?.();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Escolher imagem (diálogo nativo)
+              </button>
+            )}
           </div>
         )}
 
@@ -360,7 +378,9 @@ export function StudioSidebar(props: StudioSidebarProps) {
                     setBusy(true);
                     try {
                       const exportedPath = await props.onExportAsset(props.selectedAsset.id, exportFilename.trim());
-                      setExportMsg(`Exportado: ${exportedPath}`);
+                      if (exportedPath) {
+                        setExportMsg(`Exportado: ${exportedPath}`);
+                      }
                     } finally {
                       setBusy(false);
                     }

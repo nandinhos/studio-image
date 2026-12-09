@@ -3,6 +3,7 @@ export type { IStudioTransport } from '@nando/contracts';
 export {
   TauriBridgeTransport,
   isTauriRuntime,
+  type PickedImagePayload,
   type SidecarStatusPayload,
   type TauriBridgeTransportOptions,
   type TauriInvokeFn,

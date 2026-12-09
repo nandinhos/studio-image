@@ -5,6 +5,7 @@ export interface StatusBarProps {
   readonly providers: readonly ProviderSummaryDto[];
   readonly activeProviderId: string;
   readonly onChangeProvider: (providerId: string) => Promise<void>;
+  readonly onOpenAccounts: () => void;
   readonly account: AccountStatus | null;
   readonly statusText: string;
   readonly sseConnected: boolean;
@@ -16,6 +17,7 @@ export function StatusBar(props: StatusBarProps) {
       ? 'Automático'
       : props.providers.find((p) => p.id === props.activeProviderId)?.displayName ?? props.activeProviderId;
 
+  const connectedCount = props.providers.filter((p) => p.account.authenticated).length;
   const primaryUsed = props.account?.rateLimits?.primary?.usedPercent;
 
   return (
@@ -35,6 +37,13 @@ export function StatusBar(props: StatusBarProps) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          onClick={props.onOpenAccounts}
+          style={{ padding: '2px 8px', fontSize: '0.71rem' }}
+        >
+          Contas ({connectedCount})
+        </button>
         {primaryUsed !== undefined && <span>• Cota 5h: {primaryUsed}%</span>}
       </div>
 

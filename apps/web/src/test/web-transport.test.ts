@@ -109,4 +109,111 @@ describe('@nando/web: WebHttpTransport & token scrubbing', () => {
     assert.equal(cfg.baseUrl, 'http://127.0.0.1:45678');
     assert.equal(cfg.token, '0123456789abcdef0123456789abcdef');
   });
+
+  it('calls provider auth endpoints, getSettings, and subscribes to provider.auth.updated SSE', async () => {
+    const requests: { url: string; method: string; body: string | null }[] = [];
+    const transport = new WebHttpTransport({
+      baseUrl: 'http://127.0.0.1:4321',
+      token: '0123456789abcdef0123456789abcdef',
+      fetchImpl: async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? init.body : null;
+        requests.push({ url, method, body });
+
+        if (url.endsWith('/api/settings')) {
+          return new Response(JSON.stringify({ settings: { onboardingDismissed: true } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.endsWith('/api/providers/google-gemini/auth/start')) {
+          return new Response(
+            JSON.stringify({
+              auth: {
+                providerId: 'google-gemini',
+                installed: true,
+                account: { authenticated: true, authMode: 'api_key', planType: null, rateLimits: null },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/api/providers/google-gemini/auth/logout')) {
+          return new Response(
+            JSON.stringify({
+              auth: {
+                providerId: 'google-gemini',
+                installed: true,
+                account: { authenticated: false, authMode: 'unauthenticated', planType: null, rateLimits: null },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      },
+    });
+
+    const settings = await transport.getSettings();
+    assert.equal(settings.onboardingDismissed, true);
+
+    const started = await transport.startProviderAuth('google-gemini', { apiKey: 'dummy-key' });
+    assert.equal(started.providerId, 'google-gemini');
+    assert.equal(started.account.authenticated, true);
+
+    const loggedOut = await transport.logoutProvider('google-gemini');
+    assert.equal(loggedOut.account.authenticated, false);
+
+    assert.equal(requests[0]?.method, 'GET');
+    assert.equal(requests[1]?.method, 'POST');
+    assert.equal(requests[2]?.method, 'POST');
+
+    // Testa assinatura SSE de provider.auth.updated com EventSource mockado
+    const listeners = new Map<string, ((ev: MessageEvent<string>) => void)[]>();
+    let closed = false;
+    class MockEventSource {
+      constructor(public readonly url: string) {}
+      addEventListener(type: string, fn: (ev: MessageEvent<string>) => void) {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      }
+      removeEventListener(type: string, fn: (ev: MessageEvent<string>) => void) {
+        const list = listeners.get(type) ?? [];
+        listeners.set(
+          type,
+          list.filter((item) => item !== fn),
+        );
+      }
+      close() {
+        closed = true;
+      }
+    }
+
+    const originalEventSource = globalThis.EventSource;
+    (globalThis as unknown as { EventSource: unknown }).EventSource = MockEventSource;
+    try {
+      const received: unknown[] = [];
+      const unsub = transport.subscribeEvents((ev) => received.push(ev));
+      const authListeners = listeners.get('provider.auth.updated') ?? [];
+      assert.equal(authListeners.length, 1);
+
+      authListeners[0]?.({
+        data: JSON.stringify({
+          type: 'provider.auth.updated',
+          providerId: 'codex-app-server',
+          installed: true,
+          account: { authenticated: true, authMode: 'chatgpt_individual', planType: 'plus', rateLimits: null },
+          timestamp: '2026-12-09T00:00:00.000Z',
+        }),
+      } as MessageEvent<string>);
+
+      assert.equal(received.length, 1);
+      unsub();
+      assert.equal(closed, true);
+    } finally {
+      (globalThis as unknown as { EventSource: unknown }).EventSource = originalEventSource;
+    }
+  });
 });

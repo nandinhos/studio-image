@@ -12,6 +12,7 @@ import type {
   StudioCommandId,
   StudioGroupDefinition,
 } from '@nando/contracts';
+import { AccountsModal } from './components/AccountsModal.js';
 import { CanvasStage } from './components/CanvasStage.js';
 import { RightStudioPanel } from './components/RightStudioPanel.js';
 import { StatusBar } from './components/StatusBar.js';
@@ -35,6 +36,7 @@ import { WebHttpTransport, type ProviderSummaryDto } from './transport/web-http-
 
 export function App() {
   const inTauri = useMemo(() => isTauriRuntime(), []);
+  const tauriBridge = useMemo(() => (inTauri ? new TauriBridgeTransport() : null), [inTauri]);
   const transport = useMemo(() => new WebHttpTransport(inTauri ? { token: '' } : {}), [inTauri]);
 
   const [hasToken, setHasToken] = useState(() => !inTauri && transport.hasToken());
@@ -73,6 +75,8 @@ export function App() {
   const [sseConnected, setSseConnected] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [composedPreview, setComposedPreview] = useState<string | null>(null);
+  const [accountsModalOpen, setAccountsModalOpen] = useState(false);
+  const [accountsModalIsOnboarding, setAccountsModalIsOnboarding] = useState(false);
   const [savePresetModalOpen, setSavePresetModalOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [assetPendingDelete, setAssetPendingDelete] = useState<{
@@ -123,12 +127,13 @@ export function App() {
     if (!transport.hasToken()) return;
     setErrorBanner(null);
     try {
-      const [catalog, loadedPresets, providerList, loadedProjects, overview] = await Promise.all([
+      const [catalog, loadedPresets, providerList, loadedProjects, overview, settings] = await Promise.all([
         transport.getPromptCatalog(),
         transport.listPresets(),
         transport.listProviders(),
         transport.listProjects(),
         transport.getAccountOverview(),
+        transport.getSettings(),
       ]);
 
       setStudios(catalog.studios);
@@ -137,6 +142,12 @@ export function App() {
       setProviders(providerList.providers);
       setActiveProviderId(providerList.activeProviderId);
       setAccount(overview.account);
+
+      const hasAuthenticatedProvider = providerList.providers.some((p) => p.account.authenticated);
+      if (!hasAuthenticatedProvider && settings.onboardingDismissed !== true) {
+        setAccountsModalIsOnboarding(true);
+        setAccountsModalOpen(true);
+      }
 
       let activeProjects = loadedProjects;
       if (activeProjects.length === 0) {
@@ -154,11 +165,10 @@ export function App() {
   }, [loadProjectAssets, transport]);
 
   useEffect(() => {
-    if (!inTauri || hasToken) return;
-    const bridge = new TauriBridgeTransport();
+    if (!inTauri || hasToken || !tauriBridge) return;
     let cancelled = false;
 
-    bridge
+    tauriBridge
       .getEndpointConfig()
       .then((cfg) => {
         if (cancelled) return;
@@ -173,7 +183,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [hasToken, inTauri, transport]);
+  }, [hasToken, inTauri, tauriBridge, transport]);
 
   useEffect(() => {
     if (!hasToken) return;
@@ -186,6 +196,22 @@ export function App() {
     const unsub = transport.subscribeEvents((event) => {
       if (event.type === 'account.rateLimits.updated') {
         setAccount((prev) => (prev ? { ...prev, rateLimits: event.rateLimits } : prev));
+        return;
+      }
+      if (event.type === 'provider.auth.updated') {
+        setProviders((prev) =>
+          prev.map((p) =>
+            p.id === event.providerId
+              ? { ...p, installed: event.installed, account: event.account }
+              : p,
+          ),
+        );
+        setAccount((prev) => {
+          if (activeProviderId === event.providerId || activeProviderId === 'auto') {
+            return event.account;
+          }
+          return prev;
+        });
         return;
       }
       if (event.type === 'job.started') {
@@ -224,7 +250,7 @@ export function App() {
       unsub();
       setSseConnected(false);
     };
-  }, [hasToken, selectAsset, transport]);
+  }, [activeProviderId, hasToken, selectAsset, transport]);
 
   const selectedAsset = useMemo(
     () => assets.find((a) => a.id === selectedAssetId) ?? null,
@@ -451,6 +477,18 @@ export function App() {
             setAssets((prev) => [...prev, imported]);
             selectAsset(imported.id);
           }}
+          onPickImageNative={
+            inTauri && tauriBridge
+              ? async () => {
+                  setErrorBanner(null);
+                  const picked = await tauriBridge.pickImageFile();
+                  if (!picked) return;
+                  const imported = await transport.importAssetBase64(selectedProjectId, picked.dataBase64);
+                  setAssets((prev) => [...prev, imported]);
+                  selectAsset(imported.id);
+                }
+              : undefined
+          }
           onApplySharp={async (assetId, params) => {
             setErrorBanner(null);
             const derived = await transport.applyAdjustments(assetId, params);
@@ -459,6 +497,10 @@ export function App() {
           }}
           onExportAsset={async (assetId, filename) => {
             setErrorBanner(null);
+            if (inTauri && tauriBridge) {
+              const dataBase64 = await transport.fetchAssetBase64(assetId);
+              return tauriBridge.saveExportedFile(filename, dataBase64);
+            }
             const res = await transport.exportAsset(assetId, filename, true);
             return res.export.exportedPath;
           }}
@@ -712,12 +754,80 @@ export function App() {
         </div>
       )}
 
+      <AccountsModal
+        open={accountsModalOpen}
+        isOnboarding={accountsModalIsOnboarding}
+        inTauri={inTauri}
+        providers={providers}
+        onClose={() => setAccountsModalOpen(false)}
+        onContinueOffline={async () => {
+          await transport.updateSettings({ onboardingDismissed: true });
+          setAccountsModalOpen(false);
+          setAccountsModalIsOnboarding(false);
+        }}
+        onOpenExternalUrl={async (url) => {
+          if (tauriBridge) {
+            await tauriBridge.openExternalUrl(url);
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          }
+        }}
+        onConnectCodex={async () => {
+          const auth = await transport.startProviderAuth('codex-app-server');
+          setProviders((prev) =>
+            prev.map((p) =>
+              p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
+            ),
+          );
+          if (auth.account.authenticated) {
+            setAccount(auth.account);
+          }
+        }}
+        onDisconnectCodex={async () => {
+          const auth = await transport.logoutProvider('codex-app-server');
+          setProviders((prev) =>
+            prev.map((p) =>
+              p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
+            ),
+          );
+        }}
+        onConnectGemini={async (apiKey) => {
+          if (inTauri && tauriBridge) {
+            await tauriBridge.setSecret('gemini_api_key', apiKey);
+          }
+          const auth = await transport.startProviderAuth('google-gemini', { apiKey });
+          setProviders((prev) =>
+            prev.map((p) =>
+              p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
+            ),
+          );
+          if (auth.account.authenticated) {
+            setAccount(auth.account);
+          }
+        }}
+        onDisconnectGemini={async () => {
+          if (inTauri && tauriBridge) {
+            await tauriBridge.deleteSecret('gemini_api_key');
+          }
+          const auth = await transport.logoutProvider('google-gemini');
+          setProviders((prev) =>
+            prev.map((p) =>
+              p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
+            ),
+          );
+        }}
+      />
+
       <StatusBar
         providers={providers}
         activeProviderId={activeProviderId}
         onChangeProvider={async (providerId) => {
           setActiveProviderId(providerId);
           await transport.updateSettings({ activeProviderId: providerId });
+        }}
+        onOpenAccounts={() => {
+          setAccountsModalIsOnboarding(false);
+          setAccountsModalOpen(true);
         }}
         account={account}
         statusText={statusText}

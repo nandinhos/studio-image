@@ -10,6 +10,7 @@ import {
   type PreservationProtocol,
   type ProjectRecord,
   type PromptCompositionInput,
+  type ProviderAuthActionResult,
   type ProviderCapabilities,
   type ProviderModelInfo,
   type SmartPresetRecord,
@@ -32,6 +33,7 @@ export interface AccountOverviewResponse {
 export interface ProviderSummaryDto {
   readonly id: string;
   readonly displayName: string;
+  readonly installed: boolean;
   readonly capabilities: ProviderCapabilities;
   readonly account: AccountStatus;
   readonly models: readonly ProviderModelInfo[];
@@ -211,6 +213,31 @@ export class WebHttpTransport implements IStudioTransport {
     return this.requestJson<ProvidersListResponse>('/api/providers');
   }
 
+  async startProviderAuth(
+    providerId: string,
+    input?: { readonly apiKey?: string },
+  ): Promise<ProviderAuthActionResult> {
+    const res = await this.requestJson<{ auth: ProviderAuthActionResult }>(
+      `/api/providers/${encodeURIComponent(providerId)}/auth/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input ?? {}),
+      },
+    );
+    return res.auth;
+  }
+
+  async logoutProvider(providerId: string): Promise<ProviderAuthActionResult> {
+    const res = await this.requestJson<{ auth: ProviderAuthActionResult }>(
+      `/api/providers/${encodeURIComponent(providerId)}/auth/logout`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    );
+    return res.auth;
+  }
+
   async getPromptCatalog(): Promise<PromptCatalogResponse> {
     return this.requestJson<PromptCatalogResponse>('/api/prompt/catalog');
   }
@@ -306,6 +333,32 @@ export class WebHttpTransport implements IStudioTransport {
     return URL.createObjectURL(blob);
   }
 
+  async fetchAssetBase64(assetId: string): Promise<string> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/assets/${encodeURIComponent(assetId)}/file`, {
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+      },
+    });
+    if (!response.ok) {
+      let payload: unknown = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      throw toStudioError(response.status, payload);
+    }
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const slice = bytes.subarray(i, i + chunkSize);
+      binary += String.fromCharCode(...slice);
+    }
+    return btoa(binary);
+  }
+
   async applyAdjustments(assetId: string, params: DeterministicAdjustmentParams): Promise<AssetRecord> {
     const res = await this.requestJson<{ asset: AssetRecord }>(
       `/api/assets/${encodeURIComponent(assetId)}/adjust`,
@@ -386,6 +439,7 @@ export class WebHttpTransport implements IStudioTransport {
       'job.failed',
       'job.cancelled',
       'account.rateLimits.updated',
+      'provider.auth.updated',
     ];
 
     const handler = (rawEvent: MessageEvent<string>) => {

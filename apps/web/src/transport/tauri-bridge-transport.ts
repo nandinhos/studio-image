@@ -17,6 +17,11 @@ export interface SidecarStatusPayload {
   readonly lastError: string | null;
 }
 
+export interface PickedImagePayload {
+  readonly fileName: string;
+  readonly dataBase64: string;
+}
+
 export type TauriInvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 export interface TauriBridgeTransportOptions {
@@ -109,5 +114,25 @@ export class TauriBridgeTransport implements IStudioTransport {
 
   async openExternalUrl(url: string): Promise<void> {
     await this.invokeFn('open_external_url', { url });
+  }
+
+  async setSecret(key: string, value: string): Promise<void> {
+    await this.invokeFn('secret_set', { key, value });
+  }
+
+  async deleteSecret(key: string): Promise<void> {
+    await this.invokeFn('secret_delete', { key });
+  }
+
+  async hasSecret(key: string): Promise<boolean> {
+    return this.invokeFn<boolean>('secret_has', { key });
+  }
+
+  async pickImageFile(): Promise<PickedImagePayload | null> {
+    return this.invokeFn<PickedImagePayload | null>('pick_image_file');
+  }
+
+  async saveExportedFile(defaultName: string, dataBase64: string): Promise<string | null> {
+    return this.invokeFn<string | null>('save_exported_file', { defaultName, dataBase64 });
   }
 }

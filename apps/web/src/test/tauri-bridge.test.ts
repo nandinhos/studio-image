@@ -105,4 +105,38 @@ describe('@nando/web: TauriBridgeTransport', () => {
     await opener.openExternalUrl('https://chatgpt.com');
     assert.equal(openedUrl, 'https://chatgpt.com');
   });
+
+  it('invokes secret keyring and native file dialog IPC commands with typed payloads', async () => {
+    const calls: { cmd: string; args?: Record<string, unknown> }[] = [];
+    const bridge = new TauriBridgeTransport({
+      invokeImpl: async <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+        calls.push({ cmd, args });
+        if (cmd === 'secret_has') return true as T;
+        if (cmd === 'pick_image_file') {
+          return { fileName: 'foto.png', dataBase64: 'iVBORw0KGgo=' } as T;
+        }
+        if (cmd === 'save_exported_file') {
+          return '/home/user/Pictures/foto-export.png' as T;
+        }
+        return undefined as T;
+      },
+    });
+
+    await bridge.setSecret('gemini_api_key', 'test-key-value');
+    assert.equal(await bridge.hasSecret('gemini_api_key'), true);
+    await bridge.deleteSecret('gemini_api_key');
+
+    const picked = await bridge.pickImageFile();
+    assert.deepEqual(picked, { fileName: 'foto.png', dataBase64: 'iVBORw0KGgo=' });
+
+    const savedPath = await bridge.saveExportedFile('foto-export.png', 'iVBORw0KGgo=');
+    assert.equal(savedPath, '/home/user/Pictures/foto-export.png');
+
+    assert.deepEqual(
+      calls.map((c) => c.cmd),
+      ['secret_set', 'secret_has', 'secret_delete', 'pick_image_file', 'save_exported_file'],
+    );
+    assert.deepEqual(calls[0]?.args, { key: 'gemini_api_key', value: 'test-key-value' });
+    assert.deepEqual(calls[4]?.args, { defaultName: 'foto-export.png', dataBase64: 'iVBORw0KGgo=' });
+  });
 });
