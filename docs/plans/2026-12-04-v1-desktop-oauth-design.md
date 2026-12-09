@@ -117,3 +117,12 @@ Além das tabelas `projects` e `assets` (Migration `001`), a Migration `002` adi
 
 1. **Plano de implementação (`writing-plans`):** decompor este design em tarefas atômicas e verificáveis (Migration `002` + `ProviderRegistry` → `packages/provider-gemini` → endpoints OAuth 1-clique → polimento UI + `TauriBridgeTransport` → `apps/desktop` Tauri v2 + sidecar bundler → GitHub Actions Windows/Linux).
 2. **Implementar com TDD (`test-driven-development`):** executar mantendo `npm run verify` verde em cada etapa e os 6 Hard Invariants intactos.
+
+### Status de Implementação (2026-12-09)
+
+- [x] Migration `002_v1_studio_metadata`, `ProviderRegistry`, `packages/provider-gemini` (`@google/genai`), motor NIS + UI React (`apps/web`) e `TauriBridgeTransport`.
+- [x] Shell desktop `apps/desktop` (Tauri v2), `scripts/bundle-sidecar.mjs` e `.github/workflows/release-desktop.yml`.
+- [x] Estabilização crítica (Frente 1 — `7a8681f`: CORS/`Origin` Tauri v2, filtro de warnings no `stderr` Rust, `bootstrap()`/`hasToken` e hidratação/limpeza de sandbox no `JobQueueManager`).
+- [x] Hardening de DX e CI contínua (Frente 2: `.github/workflows/ci.yml`, Biome lint/format, `npm run dev` e `verify:desktop` com `cargo test` + `cargo clippy`).
+- [ ] **P5.T2 (Frente 3):** `keyring` + `tauri-plugin-dialog` no Tauri, rotas `POST /api/providers/:id/auth/start|logout`, UI de Onboarding/Contas e otimização de dependências de runtime em `scripts/bundle-sidecar.mjs`.
+- [ ] **P5.T3 (Frente 4):** modularização de `App.tsx`, teste de `release-desktop.yml` via `workflow_dispatch` e promoção `dev -> main` (`v1.0.0`).

@@ -3,10 +3,10 @@
   "currentPhase": 5,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P5.T1",
+  "activeTaskId": "P5.T2",
   "handoff": {
     "file": "loop/HANDOFF.md",
-    "updatedAt": "2026-12-03T17:12:00-03:00",
+    "updatedAt": "2026-12-09T02:05:00-03:00",
     "remote": "https://github.com/nandinhos/studio-image.git",
     "branch": "dev",
     "modelStrategy": {
@@ -171,8 +171,26 @@
       "lastExitCode": 0,
       "notes": "Smoke test E2E MVP (Vite bundle + Fastify loopback + WebHttpTransport + Sharp) aprovado; Gate da Phase 4 (MVP Ready) concluido"
     },
-    "P5.T1": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
-    "P5.T2": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" },
-    "P5.T3": { "status": "pending", "attempts": 0, "lastVerifyCmd": null, "lastExitCode": null, "notes": "" }
+    "P5.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Foundation v1.0 (provider-gemini, NIS/UI, Tauri v2 + sidecar bundler + release workflow), Frente 1 (CORS/Origin Tauri, stderr filter, bootstrap, JobQueue hydrate/cleanup em 7a8681f) e Frente 2 (ci.yml, Biome, npm run dev, verify:desktop, governanca)"
+    },
+    "P5.T2": {
+      "status": "pending",
+      "attempts": 0,
+      "lastVerifyCmd": null,
+      "lastExitCode": null,
+      "notes": "Frente 3: OAuth 1-clique (/api/providers/:id/auth/start|logout), cofre nativo keyring + dialogos nativos no Tauri, UI Onboarding/Contas e otimizacao de dependencias runtime em bundle-sidecar.mjs"
+    },
+    "P5.T3": {
+      "status": "pending",
+      "attempts": 0,
+      "lastVerifyCmd": null,
+      "lastExitCode": null,
+      "notes": "Frente 4: Refatoracao guiada de App.tsx em hooks/modais, teste de release-desktop.yml via workflow_dispatch e promocao dev -> main para v1.0.0"
+    }
   }
 }
