@@ -35,9 +35,9 @@ import { WebHttpTransport, type ProviderSummaryDto } from './transport/web-http-
 
 export function App() {
   const inTauri = useMemo(() => isTauriRuntime(), []);
-  const transport = useMemo(() => new WebHttpTransport(), []);
+  const transport = useMemo(() => new WebHttpTransport(inTauri ? { token: '' } : {}), [inTauri]);
 
-  const [hasToken, setHasToken] = useState(() => transport.hasToken());
+  const [hasToken, setHasToken] = useState(() => !inTauri && transport.hasToken());
   const [desktopBootError, setDesktopBootError] = useState<string | null>(null);
   const [manualToken, setManualToken] = useState('');
 
@@ -176,8 +176,9 @@ export function App() {
   }, [hasToken, inTauri, transport]);
 
   useEffect(() => {
+    if (!hasToken) return;
     void bootstrap();
-  }, [bootstrap]);
+  }, [bootstrap, hasToken]);
 
   useEffect(() => {
     if (!hasToken) return;

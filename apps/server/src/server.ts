@@ -84,6 +84,18 @@ export async function createStudioServer(
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Content-Type-Options', 'nosniff');
 
+    const originHeader = request.headers.origin;
+    if (typeof originHeader === 'string' && originHeader.trim().length > 0) {
+      reply.header('Access-Control-Allow-Origin', originHeader.trim());
+      reply.header('Vary', 'Origin');
+      reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    }
+
+    if (request.method === 'OPTIONS') {
+      return reply.code(204).send();
+    }
+
     const urlPath = request.url.split('?')[0] ?? request.url;
     const isProtectedPath = urlPath === '/health' || urlPath.startsWith('/api/');
 
@@ -158,6 +170,7 @@ export async function createStudioServer(
       eventBus,
       concurrency: options.concurrency,
     });
+    await jobQueue.hydrate();
 
     registerApiRoutes(app, {
       store: options.store,

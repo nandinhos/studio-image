@@ -69,7 +69,7 @@ export class JobQueueManager {
   private readonly runningControllers = new Map<string, AbortController>();
   private readonly runningPromises = new Set<Promise<void>>();
   private shuttingDown = false;
-  private hydrated = false;
+  private hydratePromise: Promise<void> | null = null;
 
   constructor(options: JobQueueManagerOptions) {
     this.store = options.store;
@@ -92,20 +92,43 @@ export class JobQueueManager {
     }
   }
 
+  async hydrate(): Promise<void> {
+    await this.ensureHydrated();
+  }
+
   private async ensureHydrated(): Promise<void> {
-    if (this.hydrated) return;
-    this.hydrated = true;
-    await this.store.markInterruptedJobsOnBoot();
-    const persisted = await this.store.listJobs();
-    for (const job of persisted) {
-      if (!this.jobs.has(job.id)) {
-        this.jobs.set(job.id, job);
-      }
+    if (this.hydratePromise === null) {
+      this.hydratePromise = (async () => {
+        await this.store.markInterruptedJobsOnBoot();
+        const persisted = await this.store.listJobs();
+        for (const job of persisted) {
+          if (!this.jobs.has(job.id)) {
+            this.jobs.set(job.id, job);
+          }
+        }
+      })();
     }
+    await this.hydratePromise;
   }
 
   private persistJob(job: JobRecord, providerId: string | null = null): void {
-    void this.store.saveJob(job, providerId).catch(() => {});
+    void this.store.saveJob(job, providerId).catch((err: unknown) => {
+      const reason = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[JobQueueManager] Failed to persist job ${job.id}: ${reason}\n`);
+    });
+  }
+
+  private cleanupJobSandbox(jobId: string): void {
+    const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+    if (!safeId) return;
+    try {
+      const sandboxDir = this.store.resolveWorkspacePath(path.posix.join('.studio-sandbox', safeId));
+      if (fs.existsSync(sandboxDir)) {
+        fs.rmSync(sandboxDir, { recursive: true, force: true });
+      }
+    } catch {
+      // ignora falha de cleanup para não mascarar resultado principal do job
+    }
   }
 
   async enqueueGenerate(input: EnqueueGenerateInput): Promise<JobRecord> {
@@ -447,6 +470,8 @@ export class JobQueueManager {
         message: errorMessage,
         timestamp: failed.updatedAt,
       });
+    } finally {
+      this.cleanupJobSandbox(startedJob.id);
     }
   }
 

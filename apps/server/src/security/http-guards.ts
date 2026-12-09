@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import { StudioError } from '@nando/contracts';
 
 const LOOPBACK_HOST_PATTERN = /^(127\.0\.0\.1|localhost)(:\d+)?$/i;
-const LOOPBACK_ORIGIN_PATTERN = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
+const LOOPBACK_ORIGIN_PATTERN = /^(https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?|tauri:\/\/localhost|https?:\/\/tauri\.localhost)$/i;
 
 export const MIN_SESSION_TOKEN_BYTES = 24;
 

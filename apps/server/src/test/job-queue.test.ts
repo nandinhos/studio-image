@@ -231,4 +231,54 @@ describe('@nando/server: SseEventBus & JobQueueManager', () => {
       store.close();
     }
   });
+
+  it('hydrates persisted jobs on boot, marks interrupted jobs as cancelled, and cleans job sandbox', async () => {
+    const dir = createTempDir();
+    const store = new WorkspaceArtifactStore(dir);
+    const processor = new SharpPipeline({ rootDir: dir });
+    const bus = new SseEventBus();
+    const provider = new MockProvider('happy', path.join(dir, '.studio-sandbox'));
+
+    try {
+      const project = await store.createProject('Hydrate Test');
+      const now = new Date().toISOString();
+      await store.saveJob(
+        {
+          id: 'interrupted-job-1',
+          projectId: project.id,
+          kind: 'generate',
+          status: 'running',
+          prompt: 'unfinished job',
+          sourceAssetId: null,
+          resultAssetId: null,
+          errorCode: null,
+          errorMessage: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+        'mock-provider',
+      );
+
+      const queue = new JobQueueManager({ store, processor, provider, eventBus: bus });
+      await queue.hydrate();
+
+      const recovered = queue.getJob('interrupted-job-1');
+      assert.ok(recovered);
+      assert.equal(recovered.status, 'cancelled');
+      assert.equal(queue.listJobs(project.id).length, 1);
+
+      const genJob = await queue.enqueueGenerate({ projectId: project.id, prompt: 'sandbox cleanup test' });
+      const jobSandbox = path.join(dir, '.studio-sandbox', genJob.id);
+      fs.mkdirSync(jobSandbox, { recursive: true });
+      fs.writeFileSync(path.join(jobSandbox, 'temp.bin'), 'temp');
+
+      const done = await waitForJobTerminal(bus, genJob.id);
+      assert.equal(done.type, 'job.completed');
+      assert.equal(fs.existsSync(jobSandbox), false);
+
+      await queue.shutdown();
+    } finally {
+      store.close();
+    }
+  });
 });

@@ -98,4 +98,15 @@ describe('@nando/web: WebHttpTransport & token scrubbing', () => {
     assert.equal(capturedAuth, 'Bearer 0123456789abcdef0123456789abcdef');
     assert.deepEqual(result, { deleted: true, assetId: 'asset-1', reparentedChildren: 1 });
   });
+
+  it('starts unauthenticated when token is explicitly empty and activates after configureEndpoint', async () => {
+    const transport = new WebHttpTransport({ token: '' });
+    assert.equal(transport.hasToken(), false);
+
+    transport.configureEndpoint('http://127.0.0.1:45678/', '0123456789abcdef0123456789abcdef');
+    assert.equal(transport.hasToken(), true);
+    const cfg = await transport.getEndpointConfig();
+    assert.equal(cfg.baseUrl, 'http://127.0.0.1:45678');
+    assert.equal(cfg.token, '0123456789abcdef0123456789abcdef');
+  });
 });

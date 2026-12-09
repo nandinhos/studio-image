@@ -74,6 +74,17 @@ fn parse_sidecar_ready_line(line: &str) -> Option<ParsedReadyPayload> {
     })
 }
 
+fn is_non_fatal_sidecar_stderr_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    trimmed.contains("ExperimentalWarning:")
+        || trimmed.contains("DeprecationWarning:")
+        || trimmed.contains("MaxListenersExceededWarning:")
+        || trimmed.contains("node --trace-warnings")
+}
+
 fn validate_external_https_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if !trimmed.starts_with("https://") {
@@ -236,6 +247,7 @@ fn main() {
                                     guard.token = Some(parsed.token);
                                     guard.workspace_dir = Some(parsed.workspace_dir);
                                     guard.version = Some(parsed.version);
+                                    guard.last_error = None;
                                 }
                             }
                         });
@@ -247,7 +259,7 @@ fn main() {
                             let reader = BufReader::new(err_stream);
                             for line in reader.lines().map_while(Result::ok) {
                                 let trimmed = line.trim();
-                                if !trimmed.is_empty() {
+                                if !is_non_fatal_sidecar_stderr_line(trimmed) {
                                     let mut guard = err_state.lock().unwrap();
                                     guard.last_error = Some(trimmed.to_string());
                                 }
@@ -306,5 +318,19 @@ mod tests {
 
         let short_token = r#"{"event":"sidecar.ready","baseUrl":"http://127.0.0.1:41234","port":41234,"token":"short","workspaceDir":"/tmp/ws"}"#;
         assert!(parse_sidecar_ready_line(short_token).is_none());
+    }
+
+    #[test]
+    fn filters_non_fatal_node_warnings_from_sidecar_stderr() {
+        assert!(is_non_fatal_sidecar_stderr_line(
+            "(node:1234) ExperimentalWarning: SQLite is an experimental feature and might change at any time"
+        ));
+        assert!(is_non_fatal_sidecar_stderr_line(
+            "(Use `node --trace-warnings ...` to show where the warning was created)"
+        ));
+        assert!(is_non_fatal_sidecar_stderr_line("   "));
+        assert!(!is_non_fatal_sidecar_stderr_line(
+            "Error: Cannot find module '@nando/core'"
+        ));
     }
 }

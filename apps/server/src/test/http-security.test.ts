@@ -91,4 +91,49 @@ describe('@nando/server: loopback HTTP security guards', () => {
       await server.close();
     }
   });
+
+  it('allows Tauri v2 origins with CORS preflight while rejecting spoofed origins', async () => {
+    const server = await createStudioServer();
+
+    try {
+      for (const origin of ['http://tauri.localhost', 'tauri://localhost']) {
+        const preflight = await fetch(`${server.baseUrl}/api/projects`, {
+          method: 'OPTIONS',
+          headers: {
+            Origin: origin,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'Authorization, Content-Type',
+          },
+        });
+        assert.equal(preflight.status, 204);
+        assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+        assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /Authorization/i);
+
+        const health = await fetch(`${server.baseUrl}/health`, {
+          headers: {
+            Authorization: `Bearer ${server.token}`,
+            Origin: origin,
+          },
+        });
+        assert.equal(health.status, 200);
+        assert.equal(health.headers.get('access-control-allow-origin'), origin);
+      }
+
+      const spoofedOrigin = await fetch(`${server.baseUrl}/health`, {
+        headers: {
+          Authorization: `Bearer ${server.token}`,
+          Origin: 'http://tauri.localhost.evil.com',
+        },
+      });
+      assert.equal(spoofedOrigin.status, 403);
+
+      const evilPreflight = await fetch(`${server.baseUrl}/api/projects`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example' },
+      });
+      assert.equal(evilPreflight.status, 403);
+    } finally {
+      await server.close();
+    }
+  });
 });
