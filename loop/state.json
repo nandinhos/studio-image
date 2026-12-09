@@ -3,10 +3,10 @@
   "currentPhase": 5,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P5.T2",
+  "activeTaskId": "P5.T3",
   "handoff": {
     "file": "loop/HANDOFF.md",
-    "updatedAt": "2026-12-09T02:05:00-03:00",
+    "updatedAt": "2026-12-09T02:40:00-03:00",
     "remote": "https://github.com/nandinhos/studio-image.git",
     "branch": "dev",
     "modelStrategy": {
@@ -179,11 +179,11 @@
       "notes": "Foundation v1.0 (provider-gemini, NIS/UI, Tauri v2 + sidecar bundler + release workflow), Frente 1 (CORS/Origin Tauri, stderr filter, bootstrap, JobQueue hydrate/cleanup em 7a8681f) e Frente 2 (ci.yml, Biome, npm run dev, verify:desktop, governanca)"
     },
     "P5.T2": {
-      "status": "pending",
-      "attempts": 0,
-      "lastVerifyCmd": null,
-      "lastExitCode": null,
-      "notes": "Frente 3: OAuth 1-clique (/api/providers/:id/auth/start|logout), cofre nativo keyring + dialogos nativos no Tauri, UI Onboarding/Contas e otimizacao de dependencias runtime em bundle-sidecar.mjs"
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify && node scripts/test-sidecar-bundle.mjs",
+      "lastExitCode": 0,
+      "notes": "Frente 3 concluida via Swarm (commits 80f4c3c, 2254561, 96f38cf, ea55353, 4d24531) e aprovada na auditoria Goldfish: contratos auth/SSE, keyring + dialogos nativos Tauri v2, Codex OAuth/Gemini RAM + rotas auth/SSE, Onboarding/Contas Web e sidecar bundler otimizado com smoke test"
     },
     "P5.T3": {
       "status": "pending",
