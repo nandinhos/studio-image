@@ -1,63 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  AccountStatus,
   AssetRecord,
   JobRecord,
   PhotographicParams,
   PreservationProtocol,
-  ProjectRecord,
   SidebarSectionId,
-  SmartPresetRecord,
-  StudioCommandDefinition,
   StudioCommandId,
-  StudioGroupDefinition,
 } from '@nando/contracts';
 import { AccountsModal } from './components/AccountsModal.js';
 import { CanvasStage } from './components/CanvasStage.js';
 import { RightStudioPanel } from './components/RightStudioPanel.js';
 import { StatusBar } from './components/StatusBar.js';
+import { ComposedPromptModal, DeleteAssetModal, SavePresetModal } from './components/StudioModals.js';
 import { StudioSidebar } from './components/StudioSidebar.js';
+import { useStudioEvents } from './hooks/useStudioEvents.js';
+import { useStudioSession } from './hooks/useStudioSession.js';
 import {
   DEFAULT_CLIENT_PHOTOGRAPHIC,
   DEFAULT_CLIENT_PRESERVATION,
   canRedoSelection,
   canUndoSelection,
   createSelectionHistory,
-  formatAssetOriginLabelPt,
   getIntensityLabelPt,
-  pushSelectionHistory,
   redoSelection,
   removeAssetFromSelectionHistory,
   toggleCommandSelection,
   undoSelection,
 } from './state/nis-state.js';
-import { TauriBridgeTransport, isTauriRuntime } from './transport/tauri-bridge-transport.js';
-import { WebHttpTransport, type ProviderSummaryDto } from './transport/web-http-transport.js';
 
 export function App() {
-  const inTauri = useMemo(() => isTauriRuntime(), []);
-  const tauriBridge = useMemo(() => (inTauri ? new TauriBridgeTransport() : null), [inTauri]);
-  const transport = useMemo(() => new WebHttpTransport(inTauri ? { token: '' } : {}), [inTauri]);
-
-  const [hasToken, setHasToken] = useState(() => !inTauri && transport.hasToken());
-  const [desktopBootError, setDesktopBootError] = useState<string | null>(null);
   const [manualToken, setManualToken] = useState('');
-
-  // Catálogo, Presets e Provedores
-  const [studios, setStudios] = useState<readonly StudioGroupDefinition[]>([]);
-  const [commands, setCommands] = useState<readonly StudioCommandDefinition[]>([]);
-  const [presets, setPresets] = useState<readonly SmartPresetRecord[]>([]);
-  const [providers, setProviders] = useState<readonly ProviderSummaryDto[]>([]);
-  const [activeProviderId, setActiveProviderId] = useState<string>('auto');
-  const [account, setAccount] = useState<AccountStatus | null>(null);
-
-  // Navegação e Projetos
   const [activeSection, setActiveSection] = useState<SidebarSectionId>('styles');
-  const [projects, setProjects] = useState<readonly ProjectRecord[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [assets, setAssets] = useState<readonly AssetRecord[]>([]);
-  const [selectionHistory, setSelectionHistory] = useState(() => createSelectionHistory());
-  const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
 
   // Estado do Motor de Prompt NIS
   const [mode, setMode] = useState<'generate' | 'edit'>('generate');
@@ -72,7 +45,6 @@ export function App() {
   const [activeJob, setActiveJob] = useState<JobRecord | null>(null);
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
   const [statusText, setStatusText] = useState('Pronto');
-  const [sseConnected, setSseConnected] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [composedPreview, setComposedPreview] = useState<string | null>(null);
   const [accountsModalOpen, setAccountsModalOpen] = useState(false);
@@ -86,204 +58,36 @@ export function App() {
   const [deletingAsset, setDeletingAsset] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const blobCacheRef = useRef<Record<string, string>>({});
-  const selectedAssetId =
-    selectionHistory.index >= 0 ? (selectionHistory.entries[selectionHistory.index] ?? '') : '';
-
-  const selectAsset = useCallback((assetId: string) => {
-    setSelectionHistory((prev) => pushSelectionHistory(prev, assetId));
-    if (assetId) {
-      setMode('edit');
-    }
+  const openOnboarding = useCallback(() => {
+    setAccountsModalIsOnboarding(true);
+    setAccountsModalOpen(true);
   }, []);
 
-  const loadAssetBlob = useCallback(
-    async (assetId: string) => {
-      if (!assetId || blobCacheRef.current[assetId]) return;
-      const url = await transport.fetchAssetBlobUrl(assetId);
-      blobCacheRef.current[assetId] = url;
-      setBlobUrls((prev) => ({ ...prev, [assetId]: url }));
-    },
-    [transport],
-  );
+  const session = useStudioSession({
+    onModeChange: setMode,
+    onOpenOnboarding: openOnboarding,
+    onError: setErrorBanner,
+  });
 
-  const loadProjectAssets = useCallback(
-    async (projectId: string) => {
-      if (!projectId) {
-        setAssets([]);
-        setSelectionHistory(createSelectionHistory());
-        return;
-      }
-      const history = await transport.getProjectHistory(projectId);
-      setAssets(history.assets);
-      const lastId = history.assets.length > 0 ? history.assets[history.assets.length - 1]!.id : '';
-      setSelectionHistory(createSelectionHistory(lastId));
-      setMode(lastId ? 'edit' : 'generate');
-    },
-    [transport],
-  );
-
-  const bootstrap = useCallback(async () => {
-    if (!transport.hasToken()) return;
-    setErrorBanner(null);
-    try {
-      const [catalog, loadedPresets, providerList, loadedProjects, overview, settings] = await Promise.all([
-        transport.getPromptCatalog(),
-        transport.listPresets(),
-        transport.listProviders(),
-        transport.listProjects(),
-        transport.getAccountOverview(),
-        transport.getSettings(),
-      ]);
-
-      setStudios(catalog.studios);
-      setCommands(catalog.commands);
-      setPresets(loadedPresets);
-      setProviders(providerList.providers);
-      setActiveProviderId(providerList.activeProviderId);
-      setAccount(overview.account);
-
-      const hasAuthenticatedProvider = providerList.providers.some((p) => p.account.authenticated);
-      if (!hasAuthenticatedProvider && settings.onboardingDismissed !== true) {
-        setAccountsModalIsOnboarding(true);
-        setAccountsModalOpen(true);
-      }
-
-      let activeProjects = loadedProjects;
-      if (activeProjects.length === 0) {
-        const defaultProj = await transport.createProject('Projeto Inicial');
-        activeProjects = [defaultProj];
-      }
-
-      setProjects(activeProjects);
-      const firstId = activeProjects[0]!.id;
-      setSelectedProjectId(firstId);
-      await loadProjectAssets(firstId);
-    } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : 'Falha ao inicializar estúdio.');
-    }
-  }, [loadProjectAssets, transport]);
-
-  useEffect(() => {
-    if (!inTauri || hasToken || !tauriBridge) return;
-    let cancelled = false;
-
-    tauriBridge
-      .getEndpointConfig()
-      .then((cfg) => {
-        if (cancelled) return;
-        transport.configureEndpoint(cfg.baseUrl, cfg.token);
-        setHasToken(transport.hasToken());
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setDesktopBootError(err instanceof Error ? err.message : 'Falha ao iniciar motor local.');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hasToken, inTauri, tauriBridge, transport]);
-
-  useEffect(() => {
-    if (!hasToken) return;
-    void bootstrap();
-  }, [bootstrap, hasToken]);
-
-  useEffect(() => {
-    if (!hasToken) return;
-    setSseConnected(true);
-    const unsub = transport.subscribeEvents((event) => {
-      if (event.type === 'account.rateLimits.updated') {
-        setAccount((prev) => (prev ? { ...prev, rateLimits: event.rateLimits } : prev));
-        return;
-      }
-      if (event.type === 'provider.auth.updated') {
-        setProviders((prev) =>
-          prev.map((p) =>
-            p.id === event.providerId
-              ? { ...p, installed: event.installed, account: event.account }
-              : p,
-          ),
-        );
-        setAccount((prev) => {
-          if (activeProviderId === event.providerId || activeProviderId === 'auto') {
-            return event.account;
-          }
-          return prev;
-        });
-        return;
-      }
-      if (event.type === 'job.started') {
-        setStatusText('Renderizando...');
-        setProgressMessage('Turno iniciado no motor de imagem...');
-        return;
-      }
-      if (event.type === 'job.progress') {
-        setStatusText('Renderizando...');
-        setProgressMessage(`${event.phase}: ${event.message}`);
-        return;
-      }
-      if (event.type === 'job.completed') {
-        setStatusText('Pronto');
-        setProgressMessage(null);
-        setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'completed' } : prev));
-        setAssets((prev) => (prev.some((a) => a.id === event.asset.id) ? prev : [...prev, event.asset]));
-        selectAsset(event.asset.id);
-        return;
-      }
-      if (event.type === 'job.cancelled') {
-        setStatusText('Pronto');
-        setProgressMessage('Renderização cancelada.');
-        setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'cancelled' } : prev));
-        return;
-      }
-      if (event.type === 'job.failed') {
-        setStatusText('Pronto');
-        setProgressMessage(null);
-        setErrorBanner(`${event.errorCode}: ${event.message}`);
-        setActiveJob((prev) => (prev && prev.id === event.jobId ? { ...prev, status: 'failed' } : prev));
-      }
-    });
-
-    return () => {
-      unsub();
-      setSseConnected(false);
-    };
-  }, [activeProviderId, hasToken, selectAsset, transport]);
-
-  const selectedAsset = useMemo(
-    () => assets.find((a) => a.id === selectedAssetId) ?? null,
-    [assets, selectedAssetId],
-  );
-
-  const parentAsset = useMemo(
-    () => (selectedAsset?.parentAssetId ? assets.find((a) => a.id === selectedAsset.parentAssetId) ?? null : null),
-    [assets, selectedAsset],
-  );
-
-  useEffect(() => {
-    if (selectedAsset) void loadAssetBlob(selectedAsset.id);
-    if (parentAsset) void loadAssetBlob(parentAsset.id);
-  }, [loadAssetBlob, parentAsset, selectedAsset]);
+  const sseConnected = useStudioEvents({
+    hasToken: session.hasToken,
+    transport: session.transport,
+    activeProviderId: session.activeProviderId,
+    selectAsset: session.selectAsset,
+    setAccount: session.setAccount,
+    setProviders: session.setProviders,
+    setAssets: session.setAssets,
+    setActiveJob,
+    setStatusText,
+    setProgressMessage,
+    setErrorBanner,
+  });
 
   useEffect(() => {
     if (assetPendingDelete) {
-      void loadAssetBlob(assetPendingDelete.asset.id);
+      void session.loadAssetBlob(assetPendingDelete.asset.id);
     }
-  }, [assetPendingDelete, loadAssetBlob]);
-
-  useEffect(() => {
-    if (!assetPendingDelete || deletingAsset) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setDeleteError(null);
-        setAssetPendingDelete(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [assetPendingDelete, deletingAsset]);
+  }, [assetPendingDelete, session.loadAssetBlob]);
 
   const handleConfirmDeleteAsset = useCallback(async () => {
     if (!assetPendingDelete || deletingAsset) return;
@@ -293,30 +97,20 @@ export function App() {
     setErrorBanner(null);
 
     try {
-      await transport.deleteAsset(target.asset.id);
+      await session.transport.deleteAsset(target.asset.id);
+      session.revokeAssetBlob(target.asset.id);
 
-      const cachedUrl = blobCacheRef.current[target.asset.id];
-      if (cachedUrl) {
-        URL.revokeObjectURL(cachedUrl);
-        delete blobCacheRef.current[target.asset.id];
-        setBlobUrls((prev) => {
-          const next = { ...prev };
-          delete next[target.asset.id];
-          return next;
-        });
-      }
-
-      const history = await transport.getProjectHistory(selectedProjectId);
+      const history = await session.transport.getProjectHistory(session.selectedProjectId);
       const remainingAssets = history.assets;
       const fallbackAsset =
-        selectedAssetId === target.asset.id
+        session.selectedAssetId === target.asset.id
           ? remainingAssets[Math.max(0, Math.min(target.versionNumber - 2, remainingAssets.length - 1))] ??
             remainingAssets[remainingAssets.length - 1] ??
             null
-          : remainingAssets.find((a) => a.id === selectedAssetId) ?? null;
+          : remainingAssets.find((a) => a.id === session.selectedAssetId) ?? null;
 
-      setAssets(remainingAssets);
-      setSelectionHistory((prev) =>
+      session.setAssets(remainingAssets);
+      session.setSelectionHistory((prev) =>
         removeAssetFromSelectionHistory(prev, target.asset.id, fallbackAsset?.id ?? ''),
       );
       if (remainingAssets.length === 0) {
@@ -332,24 +126,17 @@ export function App() {
     } finally {
       setDeletingAsset(false);
     }
-  }, [assetPendingDelete, deletingAsset, selectedAssetId, selectedProjectId, transport]);
+  }, [assetPendingDelete, deletingAsset, session]);
 
-  useEffect(() => {
-    return () => {
-      for (const url of Object.values(blobCacheRef.current)) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, []);
-
-  const summaryBullets = useMemo(() => {
-    return [
+  const summaryBullets = useMemo(
+    () => [
       `Modo: ${mode === 'edit' ? 'Edição de imagem' : 'Geração nova'}`,
       `Intensidade: ${photographic.intensity}% (${getIntensityLabelPt(photographic.intensity)})`,
       `Comandos ativos (${activeCommands.length}): ${activeCommands.join(', ') || 'Nenhum'}`,
       `Proporção: ${photographic.aspectRatio === 'original' ? 'Original' : photographic.aspectRatio}`,
-    ];
-  }, [activeCommands, mode, photographic]);
+    ],
+    [activeCommands, mode, photographic],
+  );
 
   const buildComposePayload = () => ({
     mode,
@@ -359,8 +146,8 @@ export function App() {
     artisticDirection,
   });
 
-  if (!hasToken) {
-    if (inTauri) {
+  if (!session.hasToken) {
+    if (session.inTauri) {
       return (
         <main
           style={{
@@ -374,8 +161,8 @@ export function App() {
           }}
         >
           <h1 style={{ marginTop: 0 }}>Nando Image Studio</h1>
-          {desktopBootError ? (
-            <div className="error-banner">{desktopBootError}</div>
+          {session.desktopBootError ? (
+            <div className="error-banner">{session.desktopBootError}</div>
           ) : (
             <p className="meta-text">Inicializando motor local e servidor loopback...</p>
           )}
@@ -407,8 +194,8 @@ export function App() {
             type="button"
             className="btn-primary"
             onClick={() => {
-              transport.setToken(manualToken);
-              setHasToken(transport.hasToken());
+              session.transport.setToken(manualToken);
+              session.setHasToken(session.transport.hasToken());
             }}
           >
             Conectar
@@ -418,7 +205,7 @@ export function App() {
     );
   }
 
-  const activeProject = projects.find((p) => p.id === selectedProjectId);
+  const activeProject = session.projects.find((p) => p.id === session.selectedProjectId);
 
   return (
     <div className="nis-shell">
@@ -426,16 +213,16 @@ export function App() {
         <StudioSidebar
           activeSection={activeSection}
           onSelectSection={setActiveSection}
-          studios={studios}
-          commands={commands}
+          studios={session.studios}
+          commands={session.commands}
           activeCommands={activeCommands}
           onToggleCommand={(cmd) => {
-            const res = toggleCommandSelection(activeCommands, cmd, commands);
+            const res = toggleCommandSelection(activeCommands, cmd, session.commands);
             setActiveCommands(res.commands);
             setConflictNotice(res.notice);
             setActivePresetId(null);
           }}
-          presets={presets}
+          presets={session.presets}
           activePresetId={activePresetId}
           onApplyPreset={(preset) => {
             setActiveCommands([...preset.commands]);
@@ -446,62 +233,65 @@ export function App() {
             setConflictNotice(null);
           }}
           onDeletePreset={async (presetId) => {
-            await transport.deletePreset(presetId);
-            setPresets((prev) => prev.filter((p) => p.id !== presetId));
+            await session.transport.deletePreset(presetId);
+            session.setPresets((prev) => prev.filter((p) => p.id !== presetId));
             if (activePresetId === presetId) setActivePresetId(null);
           }}
-          projectId={selectedProjectId}
-          projects={projects}
+          projectId={session.selectedProjectId}
+          projects={session.projects}
           onSelectProject={(projectId) => {
-            setSelectedProjectId(projectId);
-            void loadProjectAssets(projectId);
+            session.setSelectedProjectId(projectId);
+            void session.loadProjectAssets(projectId);
           }}
           onCreateProject={async (name) => {
-            const created = await transport.createProject(name);
-            setProjects((prev) => [created, ...prev]);
-            setSelectedProjectId(created.id);
-            setAssets([]);
-            setSelectionHistory(createSelectionHistory());
+            const created = await session.transport.createProject(name);
+            session.setProjects((prev) => [created, ...prev]);
+            session.setSelectedProjectId(created.id);
+            session.setAssets([]);
+            session.setSelectionHistory(createSelectionHistory());
             setMode('generate');
           }}
-          assets={assets}
-          selectedAsset={selectedAsset}
-          onSelectAsset={selectAsset}
+          assets={session.assets}
+          selectedAsset={session.selectedAsset}
+          onSelectAsset={session.selectAsset}
           onRequestDeleteAsset={(asset, versionNumber) => {
             setDeleteError(null);
             setAssetPendingDelete({ asset, versionNumber });
           }}
           onImportBase64={async (base64) => {
             setErrorBanner(null);
-            const imported = await transport.importAssetBase64(selectedProjectId, base64);
-            setAssets((prev) => [...prev, imported]);
-            selectAsset(imported.id);
+            const imported = await session.transport.importAssetBase64(session.selectedProjectId, base64);
+            session.setAssets((prev) => [...prev, imported]);
+            session.selectAsset(imported.id);
           }}
           onPickImageNative={
-            inTauri && tauriBridge
+            session.inTauri && session.tauriBridge
               ? async () => {
                   setErrorBanner(null);
-                  const picked = await tauriBridge.pickImageFile();
+                  const picked = await session.tauriBridge!.pickImageFile();
                   if (!picked) return;
-                  const imported = await transport.importAssetBase64(selectedProjectId, picked.dataBase64);
-                  setAssets((prev) => [...prev, imported]);
-                  selectAsset(imported.id);
+                  const imported = await session.transport.importAssetBase64(
+                    session.selectedProjectId,
+                    picked.dataBase64,
+                  );
+                  session.setAssets((prev) => [...prev, imported]);
+                  session.selectAsset(imported.id);
                 }
               : undefined
           }
           onApplySharp={async (assetId, params) => {
             setErrorBanner(null);
-            const derived = await transport.applyAdjustments(assetId, params);
-            setAssets((prev) => [...prev, derived]);
-            selectAsset(derived.id);
+            const derived = await session.transport.applyAdjustments(assetId, params);
+            session.setAssets((prev) => [...prev, derived]);
+            session.selectAsset(derived.id);
           }}
           onExportAsset={async (assetId, filename) => {
             setErrorBanner(null);
-            if (inTauri && tauriBridge) {
-              const dataBase64 = await transport.fetchAssetBase64(assetId);
-              return tauriBridge.saveExportedFile(filename, dataBase64);
+            if (session.inTauri && session.tauriBridge) {
+              const dataBase64 = await session.transport.fetchAssetBase64(assetId);
+              return session.tauriBridge.saveExportedFile(filename, dataBase64);
             }
-            const res = await transport.exportAsset(assetId, filename, true);
+            const res = await session.transport.exportAsset(assetId, filename, true);
             return res.export.exportedPath;
           }}
         />
@@ -510,25 +300,19 @@ export function App() {
           projectName={activeProject?.name ?? ''}
           mode={mode}
           onChangeMode={setMode}
-          selectedAsset={selectedAsset}
-          selectedUrl={selectedAsset ? (blobUrls[selectedAsset.id] ?? null) : null}
-          parentAsset={parentAsset}
-          parentUrl={parentAsset ? (blobUrls[parentAsset.id] ?? null) : null}
-          canUndo={canUndoSelection(selectionHistory)}
-          canRedo={canRedoSelection(selectionHistory)}
-          onUndo={() => {
-            const res = undoSelection(selectionHistory);
-            setSelectionHistory(res.state);
-          }}
-          onRedo={() => {
-            const res = redoSelection(selectionHistory);
-            setSelectionHistory(res.state);
-          }}
+          selectedAsset={session.selectedAsset}
+          selectedUrl={session.selectedAsset ? (session.blobUrls[session.selectedAsset.id] ?? null) : null}
+          parentAsset={session.parentAsset}
+          parentUrl={session.parentAsset ? (session.blobUrls[session.parentAsset.id] ?? null) : null}
+          canUndo={canUndoSelection(session.selectionHistory)}
+          canRedo={canRedoSelection(session.selectionHistory)}
+          onUndo={() => session.setSelectionHistory(undoSelection(session.selectionHistory).state)}
+          onRedo={() => session.setSelectionHistory(redoSelection(session.selectionHistory).state)}
           onImportBase64={async (base64) => {
             setErrorBanner(null);
-            const imported = await transport.importAssetBase64(selectedProjectId, base64);
-            setAssets((prev) => [...prev, imported]);
-            selectAsset(imported.id);
+            const imported = await session.transport.importAssetBase64(session.selectedProjectId, base64);
+            session.setAssets((prev) => [...prev, imported]);
+            session.selectAsset(imported.id);
           }}
         />
 
@@ -552,7 +336,7 @@ export function App() {
           onPreviewPrompt={async () => {
             setErrorBanner(null);
             try {
-              const composed = await transport.composePrompt(buildComposePayload());
+              const composed = await session.transport.composePrompt(buildComposePayload());
               setComposedPreview(composed.technicalPrompt);
             } catch (err: unknown) {
               setErrorBanner(err instanceof Error ? err.message : 'Erro ao compor prompt técnico.');
@@ -561,7 +345,7 @@ export function App() {
           onCopyPrompt={async () => {
             setErrorBanner(null);
             try {
-              const composed = await transport.composePrompt(buildComposePayload());
+              const composed = await session.transport.composePrompt(buildComposePayload());
               if (navigator.clipboard?.writeText) {
                 await navigator.clipboard.writeText(composed.technicalPrompt);
               }
@@ -583,21 +367,21 @@ export function App() {
           onRender={async () => {
             setErrorBanner(null);
             try {
-              const composed = await transport.composePrompt(buildComposePayload());
+              const composed = await session.transport.composePrompt(buildComposePayload());
               setStatusText('Na fila...');
-              if (mode === 'edit' && selectedAsset) {
-                const job = await transport.enqueueEdit({
-                  projectId: selectedProjectId,
-                  sourceAssetId: selectedAsset.id,
+              if (mode === 'edit' && session.selectedAsset) {
+                const job = await session.transport.enqueueEdit({
+                  projectId: session.selectedProjectId,
+                  sourceAssetId: session.selectedAsset.id,
                   prompt: composed.technicalPrompt,
-                  providerId: activeProviderId,
+                  providerId: session.activeProviderId,
                 });
                 setActiveJob(job);
               } else {
-                const job = await transport.enqueueGenerate({
-                  projectId: selectedProjectId,
+                const job = await session.transport.enqueueGenerate({
+                  projectId: session.selectedProjectId,
                   prompt: composed.technicalPrompt,
-                  providerId: activeProviderId,
+                  providerId: session.activeProviderId,
                   transparentBackground: composed.transparentBackground,
                 });
                 setActiveJob(job);
@@ -608,7 +392,7 @@ export function App() {
             }
           }}
           onCancelJob={async (jobId) => {
-            const cancelled = await transport.cancelJob(jobId);
+            const cancelled = await session.transport.cancelJob(jobId);
             setActiveJob(cancelled);
           }}
         />
@@ -630,187 +414,97 @@ export function App() {
         </div>
       )}
 
-      {composedPreview !== null && (
-        <div className="modal-backdrop" onClick={() => setComposedPreview(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <strong>Prompt Técnico Composto</strong>
-              <button type="button" onClick={() => setComposedPreview(null)}>
-                Fechar
-              </button>
-            </div>
-            <pre className="prompt-pre">{composedPreview}</pre>
-          </div>
-        </div>
-      )}
+      <ComposedPromptModal prompt={composedPreview} onClose={() => setComposedPreview(null)} />
 
-      {savePresetModalOpen && (
-        <div className="modal-backdrop" onClick={() => setSavePresetModalOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
-            <strong>Salvar Preset Personalizado</strong>
-            <input
-              type="text"
-              placeholder="Nome do preset..."
-              value={newPresetName}
-              onChange={(e) => setNewPresetName(e.target.value)}
-            />
-            <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setSavePresetModalOpen(false)}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={!newPresetName.trim()}
-                onClick={async () => {
-                  const created = await transport.createPreset({
-                    name: newPresetName.trim(),
-                    commands: activeCommands,
-                    photographic,
-                    preservation,
-                    artisticDirection,
-                  });
-                  setPresets((prev) => [...prev, created]);
-                  setActivePresetId(created.id);
-                  setNewPresetName('');
-                  setSavePresetModalOpen(false);
-                }}
-              >
-                Salvar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <SavePresetModal
+        open={savePresetModalOpen}
+        presetName={newPresetName}
+        onChangePresetName={setNewPresetName}
+        onClose={() => setSavePresetModalOpen(false)}
+        onSave={async () => {
+          const created = await session.transport.createPreset({
+            name: newPresetName.trim(),
+            commands: activeCommands,
+            photographic,
+            preservation,
+            artisticDirection,
+          });
+          session.setPresets((prev) => [...prev, created]);
+          setActivePresetId(created.id);
+          setNewPresetName('');
+          setSavePresetModalOpen(false);
+        }}
+      />
 
-      {assetPendingDelete && (
-        <div
-          className="modal-backdrop"
-          onClick={() => {
-            if (!deletingAsset) {
-              setDeleteError(null);
-              setAssetPendingDelete(null);
-            }
-          }}
-        >
-          <div
-            className="modal-card"
-            style={{ maxWidth: '440px' }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-asset-modal-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header-danger">
-              <strong id="delete-asset-modal-title">Excluir edição?</strong>
-            </div>
-            <div className="modal-item-summary">
-              {blobUrls[assetPendingDelete.asset.id] && (
-                <img
-                  className="modal-item-thumb"
-                  src={blobUrls[assetPendingDelete.asset.id]}
-                  alt={`Prévia v${assetPendingDelete.versionNumber}`}
-                />
-              )}
-              <div className="modal-item-meta">
-                <strong>
-                  v{assetPendingDelete.versionNumber} • {formatAssetOriginLabelPt(assetPendingDelete.asset.originKind)}
-                </strong>
-                <span className="meta-text">
-                  {assetPendingDelete.asset.width}×{assetPendingDelete.asset.height} • {assetPendingDelete.asset.mime}
-                </span>
-                <span className="meta-text">
-                  {new Date(assetPendingDelete.asset.createdAt).toLocaleString('pt-BR')}
-                </span>
-              </div>
-            </div>
-            <p className="meta-text" style={{ margin: 0 }}>
-              {assetPendingDelete.asset.originKind === 'imported'
-                ? 'Esta cópia será removida permanentemente do projeto no workspace local. O arquivo original no seu computador permanece intacto e versões derivadas continuam na listagem.'
-                : 'Esta edição será removida permanentemente da listagem e do workspace local. Outras versões do projeto continuam preservadas.'}
-            </p>
-            {deleteError && <div className="error-banner">{deleteError}</div>}
-            <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                disabled={deletingAsset}
-                onClick={() => {
-                  setDeleteError(null);
-                  setAssetPendingDelete(null);
-                }}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-danger-solid"
-                disabled={deletingAsset}
-                onClick={() => void handleConfirmDeleteAsset()}
-              >
-                {deletingAsset ? 'Excluindo...' : 'Excluir permanentemente'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DeleteAssetModal
+        pending={assetPendingDelete}
+        previewUrl={assetPendingDelete ? session.blobUrls[assetPendingDelete.asset.id] : undefined}
+        deleting={deletingAsset}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError(null);
+          setAssetPendingDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteAsset}
+      />
 
       <AccountsModal
         open={accountsModalOpen}
         isOnboarding={accountsModalIsOnboarding}
-        inTauri={inTauri}
-        providers={providers}
+        inTauri={session.inTauri}
+        providers={session.providers}
         onClose={() => setAccountsModalOpen(false)}
         onContinueOffline={async () => {
-          await transport.updateSettings({ onboardingDismissed: true });
+          await session.transport.updateSettings({ onboardingDismissed: true });
           setAccountsModalOpen(false);
           setAccountsModalIsOnboarding(false);
         }}
         onOpenExternalUrl={async (url) => {
-          if (tauriBridge) {
-            await tauriBridge.openExternalUrl(url);
+          if (session.tauriBridge) {
+            await session.tauriBridge.openExternalUrl(url);
           } else {
             window.open(url, '_blank', 'noopener,noreferrer');
           }
         }}
         onConnectCodex={async () => {
-          const auth = await transport.startProviderAuth('codex-app-server');
-          setProviders((prev) =>
+          const auth = await session.transport.startProviderAuth('codex-app-server');
+          session.setProviders((prev) =>
             prev.map((p) =>
               p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
             ),
           );
           if (auth.account.authenticated) {
-            setAccount(auth.account);
+            session.setAccount(auth.account);
           }
         }}
         onDisconnectCodex={async () => {
-          const auth = await transport.logoutProvider('codex-app-server');
-          setProviders((prev) =>
+          const auth = await session.transport.logoutProvider('codex-app-server');
+          session.setProviders((prev) =>
             prev.map((p) =>
               p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
             ),
           );
         }}
         onConnectGemini={async (apiKey) => {
-          if (inTauri && tauriBridge) {
-            await tauriBridge.setSecret('gemini_api_key', apiKey);
+          if (session.inTauri && session.tauriBridge) {
+            await session.tauriBridge.setSecret('gemini_api_key', apiKey);
           }
-          const auth = await transport.startProviderAuth('google-gemini', { apiKey });
-          setProviders((prev) =>
+          const auth = await session.transport.startProviderAuth('google-gemini', { apiKey });
+          session.setProviders((prev) =>
             prev.map((p) =>
               p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
             ),
           );
           if (auth.account.authenticated) {
-            setAccount(auth.account);
+            session.setAccount(auth.account);
           }
         }}
         onDisconnectGemini={async () => {
-          if (inTauri && tauriBridge) {
-            await tauriBridge.deleteSecret('gemini_api_key');
+          if (session.inTauri && session.tauriBridge) {
+            await session.tauriBridge.deleteSecret('gemini_api_key');
           }
-          const auth = await transport.logoutProvider('google-gemini');
-          setProviders((prev) =>
+          const auth = await session.transport.logoutProvider('google-gemini');
+          session.setProviders((prev) =>
             prev.map((p) =>
               p.id === auth.providerId ? { ...p, installed: auth.installed, account: auth.account } : p,
             ),
@@ -819,17 +513,17 @@ export function App() {
       />
 
       <StatusBar
-        providers={providers}
-        activeProviderId={activeProviderId}
+        providers={session.providers}
+        activeProviderId={session.activeProviderId}
         onChangeProvider={async (providerId) => {
-          setActiveProviderId(providerId);
-          await transport.updateSettings({ activeProviderId: providerId });
+          session.setActiveProviderId(providerId);
+          await session.transport.updateSettings({ activeProviderId: providerId });
         }}
         onOpenAccounts={() => {
           setAccountsModalIsOnboarding(false);
           setAccountsModalOpen(true);
         }}
-        account={account}
+        account={session.account}
         statusText={statusText}
         sseConnected={sseConnected}
       />
