@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "rootDir": "src",
+    "outDir": "dist-test"
+  },
+  "include": [
+    "src/index.ts",
+    "src/transport/**/*.ts",
+    "src/state/**/*.ts",
+    "src/test/**/*.ts"
+  ]
+}

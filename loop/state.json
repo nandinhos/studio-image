@@ -1,0 +1,196 @@
+{
+  "project": "nando-image-studio",
+  "currentPhase": 5,
+  "autoAdvancePhases": false,
+  "maxRetriesPerTask": 2,
+  "activeTaskId": null,
+  "handoff": {
+    "file": "loop/HANDOFF.md",
+    "updatedAt": "2026-12-09T02:53:00-03:00",
+    "remote": "https://github.com/nandinhos/studio-image.git",
+    "branch": "dev",
+    "modelStrategy": {
+      "phases1To3Core": "Gemini 4 Neon (Medium/High)",
+      "phase3RoutesAndPhase4Web": "Gemini 4 Hydrogen (Medium/High)",
+      "finalAudit": "Gemini 4 Neon (High)",
+      "orchestration": "direct-session-ponytail (no swarm, no gemini-orchestrator)"
+    }
+  },
+  "tasks": {
+    "P0.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "git branch --show-current",
+      "lastExitCode": 0,
+      "notes": "Git main/dev inicializado, .gitignore e npm workspaces configurados"
+    },
+    "P0.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run build",
+      "lastExitCode": 0,
+      "notes": "tsconfig.base.json strict e 5 workspaces estruturados"
+    },
+    "P0.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run test -w @nando/contracts",
+      "lastExitCode": 0,
+      "notes": "Contratos congelados e validadores unitários implementados"
+    },
+    "P0.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Estado do loop inicializado e npm run verify verde em todos os 5 workspaces"
+    },
+    "P1.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Módulo security (env, path-confinement, mime, hash) implementado com testes negativos"
+    },
+    "P1.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "SharpPipeline implementado com trava de overwrite, escapeXml e verificacao SHA-256"
+    },
+    "P1.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "SqliteDatabase WAL e WorkspaceArtifactStore implementados com linhagem parentAssetId"
+    },
+    "P1.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Casos de uso ImportAsset, ApplyAdjustments, ListHistory e ExportAsset implementados com testes de integracao; Gate da Phase 1 aprovado"
+    },
+    "P2.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "CodexAppServerClient JSON-RPC 2.0 sobre stdio com shell: false, buildSanitizedEnv e shutdown limpo"
+    },
+    "P2.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "CodexAppServerAdapter com getCapabilities, getAccountStatus sem PII e listModels implementados"
+    },
+    "P2.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "generate() e edit() implementados via thread/start + turn/start com sandbox isolado e validacao MIME/SHA-256"
+    },
+    "P2.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Cancelamento turn/interrupt, guarda anti-fallback scripts/image_gen.py e CodexExecAdapter implementados"
+    },
+    "P2.T5": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "RUN_LIVE_CODEX=1 node --test packages/provider-codex/dist/test/live-codex.integration.test.js",
+      "lastExitCode": 0,
+      "notes": "Suite mockada 100% PASS e teste live opt-in de capabilities/account/models/interrupt PASS sem OPENAI_API_KEY; Gate da Phase 2 aprovado"
+    },
+    "P3.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Servidor Fastify loopback 127.0.0.1 com validacao Host, Origin, Bearer token timingSafeEqual e headers no-store"
+    },
+    "P3.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "SseEventBus e JobQueueManager com concorrencia controlada, cancelamento e persistencia ACID implementados"
+    },
+    "P3.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Rotas REST (/api/projects, /api/assets/*, /api/jobs/*, /api/account/status), SSE /api/events e static UI integrados"
+    },
+    "P3.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "CLI launcher nando-studio implementado com parseCliArgs e abertura local segura sem shell: true"
+    },
+    "P3.T5": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Testes E2E HTTP/Sharp/SSE/Jobs e testes negativos 401/403/400 aprovados; Gate da Phase 3 concluido"
+    },
+    "P4.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Vite + React + TS configurado e WebHttpTransport implementado com extracao/limpeza de #token="
+    },
+    "P4.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Layout de estudio 3 zonas (TopBar, PromptPanel, CanvasStage com comparador Antes/Depois, InspectorPanel com sliders Sharp)"
+    },
+    "P4.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Integracao SSE em tempo real (progresso Codex, rateLimits, galeria instantanea) conectada em App.tsx"
+    },
+    "P4.T4": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Smoke test E2E MVP (Vite bundle + Fastify loopback + WebHttpTransport + Sharp) aprovado; Gate da Phase 4 (MVP Ready) concluido"
+    },
+    "P5.T1": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify",
+      "lastExitCode": 0,
+      "notes": "Foundation v1.0 (provider-gemini, NIS/UI, Tauri v2 + sidecar bundler + release workflow), Frente 1 (CORS/Origin Tauri, stderr filter, bootstrap, JobQueue hydrate/cleanup em 7a8681f) e Frente 2 (ci.yml, Biome, npm run dev, verify:desktop, governanca)"
+    },
+    "P5.T2": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "npm run verify && node scripts/test-sidecar-bundle.mjs",
+      "lastExitCode": 0,
+      "notes": "Frente 3 concluida via Swarm (commits 80f4c3c, 2254561, 96f38cf, ea55353, 4d24531) e aprovada na auditoria Goldfish: contratos auth/SSE, keyring + dialogos nativos Tauri v2, Codex OAuth/Gemini RAM + rotas auth/SSE, Onboarding/Contas Web e sidecar bundler otimizado com smoke test"
+    },
+    "P5.T3": {
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "gh run watch 48238895516 --exit-status",
+      "lastExitCode": 0,
+      "notes": "Frente 4 concluida: App.tsx modularizado em useStudioSession, useStudioEvents e StudioModals (c256c8b), sufixo atomico em save_exported_file e smoke test no release-desktop.yml (b38db55), CI Verification verde na branch dev (run 48238895516)"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "nando-image-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first, single-user, provider-agnostic AI image generation & deterministic editing studio",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w @nando/contracts && npm run build -w @nando/core && npm run build -w @nando/provider-codex && npm run build -w @nando/provider-gemini && npm run build -w @nando/web && npm run build -w @nando/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "biome lint packages apps scripts",
+    "format": "biome format --write packages apps scripts",
+    "format:check": "biome format packages apps scripts",
+    "test": "npm run test --workspaces --if-present",
+    "verify:desktop": "node scripts/verify-desktop.mjs",
+    "verify": "npm run build && npm run typecheck && npm run lint && npm run test && npm run verify:desktop"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}
