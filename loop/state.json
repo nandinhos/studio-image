@@ -3,10 +3,10 @@
   "currentPhase": 5,
   "autoAdvancePhases": false,
   "maxRetriesPerTask": 2,
-  "activeTaskId": "P5.T3",
+  "activeTaskId": null,
   "handoff": {
     "file": "loop/HANDOFF.md",
-    "updatedAt": "2026-12-09T02:40:00-03:00",
+    "updatedAt": "2026-12-09T02:53:00-03:00",
     "remote": "https://github.com/nandinhos/studio-image.git",
     "branch": "dev",
     "modelStrategy": {
@@ -186,11 +186,11 @@
       "notes": "Frente 3 concluida via Swarm (commits 80f4c3c, 2254561, 96f38cf, ea55353, 4d24531) e aprovada na auditoria Goldfish: contratos auth/SSE, keyring + dialogos nativos Tauri v2, Codex OAuth/Gemini RAM + rotas auth/SSE, Onboarding/Contas Web e sidecar bundler otimizado com smoke test"
     },
     "P5.T3": {
-      "status": "pending",
-      "attempts": 0,
-      "lastVerifyCmd": null,
-      "lastExitCode": null,
-      "notes": "Frente 4: Refatoracao guiada de App.tsx em hooks/modais, teste de release-desktop.yml via workflow_dispatch e promocao dev -> main para v1.0.0"
+      "status": "done",
+      "attempts": 1,
+      "lastVerifyCmd": "gh run watch 48238895516 --exit-status",
+      "lastExitCode": 0,
+      "notes": "Frente 4 concluida: App.tsx modularizado em useStudioSession, useStudioEvents e StudioModals (c256c8b), sufixo atomico em save_exported_file e smoke test no release-desktop.yml (b38db55), CI Verification verde na branch dev (run 48238895516)"
     }
   }
 }

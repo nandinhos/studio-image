@@ -3,7 +3,7 @@
 **Data do Handoff:** `2026-12-09`
 **Repositório Remoto:** `https://github.com/nandinhos/studio-image.git`
 **Topologia Git (Modo Clássico):** `dev` (ativa) → `main`
-**Fase Atual:** `Phase 5 / P5.T2 CONCLUÍDA (Frente 3)` → **Próxima tarefa: `P5.T3` (Frente 4 — Refatoração & Release v1.0.0)**
+**Fase Atual:** `Phase 5 CONCLUÍDA (P5.T1–P5.T3)` → **Pronto para Release `v1.0.0` (`dev → main`)**
 
 ---
 
@@ -23,6 +23,10 @@
    - **Bloco 3C (`ea55353`):** Bridge Tauri (`setSecret`/`deleteSecret`/`hasSecret`/`pickImageFile`/`saveExportedFile`), `AccountsModal` (Onboarding + Contas), botão Contas na `StatusBar` e integração de diálogos nativos em `App.tsx` mantendo fallback Web.
    - **Bloco 3D (`4d24531`):** `scripts/bundle-sidecar.mjs` otimizado (apenas runtime prod deps, sem `vite`/`react`/`typescript`/`@biomejs`) + smoke test determinístico `scripts/test-sidecar-bundle.mjs`.
    - **Auditoria Goldfish:** Veredito `APPROVE` (6/6 Hard Invariants `OBSERVED`, `npm run verify && node scripts/test-sidecar-bundle.mjs` exit code `0`).
+4. **Phase 5 — `P5.T3` (Frente 4 — Refatoração & Release `v1.0.0`):**
+   - **Bloco 4A (`c256c8b`):** `App.tsx` modularizado em `useStudioSession.ts`, `useStudioEvents.ts` e `StudioModals.tsx` (`838 → 532` linhas).
+   - **Bloco 4B (`b38db55`):** `EXPORT_TMP_COUNTER` (`AtomicU64`) em `save_exported_file` (`main.rs`) e etapa `node scripts/test-sidecar-bundle.mjs` em `.github/workflows/release-desktop.yml`.
+   - **Bloco 4C:** `CI Verification` verde na branch `dev` (run `48238895516`, `success` em `3m48s`).
 
 ---
 
@@ -50,8 +54,6 @@ npm run verify:desktop  # Cargo test + clippy (skip gracioso local se sem Cargo,
 
 ---
 
-## 4. Próxima Fila (`P5.T3` — Frente 4)
+## 4. Promoção & Release `v1.0.0`
 
-- **`P5.T3` (Frente 4 — Refatoração & Release `v1.0.0`):**
-  - Modularizar `apps/web/src/App.tsx` em hooks (`useStudioSession`, `useStudioEvents`) e componentes de modal dedicados.
-  - Validar `.github/workflows/release-desktop.yml` via `workflow_dispatch` e promover `dev → main` com tag `v1.0.0`.
+- Enviar atualização de governança na `dev`, promover `dev → main` (PR/merge) e publicar a tag `v1.0.0` para disparar `.github/workflows/release-desktop.yml` (Windows `.msi`/`.exe` + Linux `.deb`/`.AppImage`).
